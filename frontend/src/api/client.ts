@@ -31,8 +31,23 @@ import type {
 /** Начало API-URL. Делаем его абсолютным: openapi-fetch строит Request сам,
  *  а Node-овский fetch (в тестах под jsdom) не принимает относительные URL.
  *  В браузере это тот же origin, поэтому запросы по-прежнему same-origin. */
+/**
+ * Адрес API.
+ *
+ * По умолчанию — `/api` на своём же хосте: так работает и в разработке
+ * (Vite проксирует запросы на бэкенд), и на стенде, где это делает nginx.
+ * Переменная VITE_API_URL нужна, когда фронтенд открыт не с того хоста,
+ * что бэкенд — например, при отдельном домене для API.
+ * См. frontend/.env.example.
+ */
 const API_ORIGIN = typeof window === 'undefined' ? 'http://localhost' : window.location.origin
-export const API_BASE_URL = `${API_ORIGIN}/api`
+
+const CONFIGURED_API_URL = import.meta.env.VITE_API_URL?.trim()
+
+export const API_BASE_URL = CONFIGURED_API_URL
+  ? // Убираем хвостовой слэш: иначе получится //auth/login/
+    CONFIGURED_API_URL.replace(/\/+$/, '')
+  : `${API_ORIGIN}/api`
 
 /**
  * Максимальный размер страницы каталога.

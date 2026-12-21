@@ -115,6 +115,24 @@ class OrderCreateSerializer(serializers.Serializer):
         dishes = validated_data.pop("_dishes")
         validated_data.pop("items")
 
+        # Блокируем строки блюд на время транзакции (Б4).
+        #
+        # Цены и состав заказа проверяются в validate(), но это происходит
+        # ДО транзакции. Если между проверкой и созданием заказа менеджер
+        # изменит цену или снимет блюдо с продажи, заказ сохранил бы
+        # устаревший снимок. select_for_update берёт блокировку на строки,
+        # и параллельная правка каталога ждёт завершения транзакции.
+        locked = {
+            dish.id: dish
+            for dish in Dish.objects.select_for_update().filter(id__in=list(merged.keys()))
+        }
+        missing = set(merged) - set(locked)
+        if missing:
+            raise serializers.ValidationError(
+                {"items": "Часть блюд больше недоступна. Обновите корзину."}
+            )
+        dishes = locked
+
         delivery_price = Decimal("0")
         if validated_data["delivery_type"] == Order.DeliveryType.DELIVERY:
             delivery_price = Decimal(str(settings.DELIVERY_PRICE))
