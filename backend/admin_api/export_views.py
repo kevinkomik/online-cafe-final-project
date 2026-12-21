@@ -180,6 +180,46 @@ class ExportStatsXlsxView(BaseExportView):
 
 
 @extend_schema(
+    summary="Выгрузка сводки по продажам в CSV",
+    parameters=PERIOD_PARAMETERS,
+    responses={(200, CSV_MIME): OpenApiTypes.BINARY, **ERROR_RESPONSES},
+    description=(
+        "Отчёт за период таблицей с разделителем «;» — открывается в Excel. "
+        "Три раздела в одном файле: итоги, выручка по дням и топ блюд. "
+        "Цифры совпадают с /api/admin/stats/. Отменённые заказы в расчёт "
+        "не входят, как и в остальных отчётах."
+    ),
+)
+class ExportStatsCsvView(BaseExportView):
+    def build(self, request):
+        start, end = resolve_period(request.query_params)
+        data = collect_stats(start, end)
+
+        # Один файл на три раздела: сводка, выручка по дням, топ блюд.
+        # Первая колонка — раздел, чтобы таблицу можно было отфильтровать
+        # в Excel, не разбирая пустые строки между блоками.
+        headers = ["Раздел", "Показатель", "Значение"]
+        rows = []
+
+        summary = data["summary"]
+        rows.append(["Сводка", "Заказов", summary["orders_count"]])
+        rows.append(["Сводка", "Выручка, ₽", summary["revenue"]])
+        rows.append(["Сводка", "Средний чек, ₽", summary["avg_check"]])
+        rows.append(["Сводка", "Клиентов", summary["clients_count"]])
+
+        for row in data["revenue_by_day"]:
+            rows.append(["Выручка по дням", row["date"], row["revenue"]])
+
+        for row in data["top_dishes"]:
+            rows.append(["Топ блюд", row["name"], f'{row["quantity"]} шт. на {row["revenue"]} ₽'])
+
+        for row in data.get("orders_by_status", []):
+            rows.append(["Заказы по статусам", row["label"], row["count"]])
+
+        return csv_bytes(headers, rows), CSV_MIME, _filename("stats", "csv", start, end)
+
+
+@extend_schema(
     summary="Печатная форма заказов в PDF",
     parameters=ORDER_FILTER_PARAMETERS,
     responses={(200, PDF_MIME): OpenApiTypes.BINARY, **ERROR_RESPONSES},

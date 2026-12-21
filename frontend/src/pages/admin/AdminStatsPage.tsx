@@ -417,7 +417,7 @@ export default function AdminStatsPage() {
             report="stats"
             label="Сводка"
             filters={filters}
-            formats={['xlsx', 'pdf']}
+            formats={['csv', 'xlsx', 'pdf']}
           />
         </div>
       </div>
