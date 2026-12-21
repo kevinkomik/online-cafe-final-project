@@ -57,15 +57,22 @@ console.log(`  access после: ${newAccess === 'isporchennyj.token.net' ? 'О
 const loggedIn = /Петров|выйти|Мои заказы/i.test(t)
 const gotError = /войти|не удалось|ошибк/i.test(t) && !loggedIn
 
-if (apiCalls.some((c) => c.startsWith('refresh: 200'))) {
+const refreshed = apiCalls.some((c) => c.startsWith('refresh: 200'))
+const staysLoggedIn = loggedIn && !gotError
+
+if (refreshed) {
   console.log('\n  ✓ клиент обратился к /api/auth/refresh/ и получил 200')
 }
-if (loggedIn && !gotError) {
+if (staysLoggedIn) {
   console.log('  ✓ страница загрузилась, пользователь остался в системе — токен обновлён незаметно')
 } else {
   console.log('  ✗ страница не загрузилась или выбросила на вход')
   console.log('     текст:', t.slice(0, 200))
 }
+
+console.log('\n================= ИТОГ =================')
+if (refreshed && staysLoggedIn) console.log('  ПРОБЛЕМ НЕ НАЙДЕНО')
+else console.log('  • токен не обновился автоматически')
 
 await page.screenshot({ path: 'screenshots/проверка-токена.png', fullPage: true })
 await browser.close()

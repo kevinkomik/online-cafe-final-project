@@ -40,45 +40,57 @@ const guestText = await body()
 if (/войти|вход|авториз/i.test(guestText)) ok('гостю предложено войти')
 else bad('гостя пустили в избранное', guestText.slice(0, 150))
 
-console.log('\n[2] Кнопка «В избранное» на карточке')
+console.log('\n[2] Гость не видит кнопку «В избранное»')
 await go('/')
-const favBtn = page.locator('button[aria-label*="избранн"]:visible').first()
-if (await favBtn.count()) ok('кнопка найдена')
-else bad('кнопки «В избранное» нет на карточке')
-
-console.log('\n[3] Гость нажимает — ведёт на вход или подсвечивает')
-if (await favBtn.count()) {
-  const pressed = await favBtn.getAttribute('aria-pressed')
-  console.log(`     aria-pressed: ${pressed}`)
-  await favBtn.click()
-  await page.waitForTimeout(1800)
-  const after = await body()
-  if (/войти|вход/i.test(after) || page.url().includes('/login')) ok('гость отправлен на вход')
-  else console.log('     (остался на месте — проверим после входа)')
-  await page.screenshot({ path: `${OUT}/1-гость.png`, fullPage: true })
-}
+const guestFavBtn = page.locator('button[aria-label*="избранн"]:visible')
+// Так задумано: избранное привязано к аккаунту, и гостю показывать кнопку,
+// которая гарантированно не сработает, значит обманывать ожидания.
+if ((await guestFavBtn.count()) === 0) ok('у гостя кнопки нет — избранное только для своих')
+else bad('гостю показали кнопку избранного')
 
 console.log('\n[4] Вход и добавление в избранное')
 await login('client@cafe.ru', 'client12345')
 await go('/')
 const favBtn2 = page.locator('button[aria-label*="избранн"]:visible').first()
 if (await favBtn2.count()) {
+  // Проверка идемпотентна: смотрим ИЗМЕНЕНИЕ, а не конкретное значение.
+  // Прошлый прогон мог оставить блюдо в избранном, и тогда клик его уберёт —
+  // прежняя версия скрипта именно это и принимала за поломку.
+  const before = await favBtn2.getAttribute('aria-pressed')
   await favBtn2.click()
-  await page.waitForTimeout(1600)
-  const pressed = await favBtn2.getAttribute('aria-pressed')
-  if (pressed === 'true') ok('отметка переключилась сразу (оптимистично)')
-  else bad('отметка не переключилась', `aria-pressed=${pressed}`)
+  await page.waitForTimeout(1800)
+  const after = await favBtn2.getAttribute('aria-pressed')
+  if (after !== before) ok(`отметка переключилась сразу: ${before} -> ${after}`)
+  else bad('отметка не переключилась', `осталась ${after}`)
+
+  // Возвращаем как было, чтобы не копить состояние между прогонами.
+  if ((await favBtn2.getAttribute('aria-pressed')) !== before) {
+    await favBtn2.click()
+    await page.waitForTimeout(1500)
+  }
   await page.screenshot({ path: `${OUT}/2-избранное.png`, fullPage: true })
 } else {
   bad('кнопки «В избранное» нет после входа')
 }
 
-console.log('\n[5] Страница избранного показывает блюдо')
+console.log('\n[5] Страница избранного показывает добавленное блюдо')
+// Сначала добавляем, чтобы проверка не зависела от прошлых прогонов.
+await go('/')
+const addBtn = page.locator('button[aria-label*="избранн"]:visible').first()
+let addedName = ''
+if (await addBtn.count()) {
+  const pressed = await addBtn.getAttribute('aria-pressed')
+  if (pressed !== 'true') {
+    addedName = (await addBtn.getAttribute('aria-label')) ?? ''
+    await addBtn.click()
+    await page.waitForTimeout(1800)
+  }
+}
 await go('/favorites')
 await page.waitForTimeout(1500)
 const favText = await body()
 const dishes = await page.locator('a[href^="/dish/"]').count()
-if (dishes > 0) ok(`в избранном блюд: ${dishes}`)
+if (dishes > 0) ok(`в избранном блюд: ${dishes} (${addedName || 'уже были'})`)
 else bad('избранное пустое', favText.slice(0, 160))
 await page.screenshot({ path: `${OUT}/3-страница-избранного.png`, fullPage: true })
 

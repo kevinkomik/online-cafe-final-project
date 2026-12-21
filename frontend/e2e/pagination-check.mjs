@@ -78,7 +78,12 @@ for (let i = 0; i < Math.min(n, 4); i += 1) {
   await pageButtons.nth(i).click({ timeout: 5000 }).catch(() => {})
   await page.waitForTimeout(1200)
   const s = await state(`после нажатия «${label}»`)
-  if (s.range === first.range) console.log(`  !!! страница «${label}» показывает то же, что первая`)
+  // Сравнивать с первой страницей имеет смысл только ДРУГУЮ страницу:
+    // нажатие на «1», когда мы уже на первой, обязано показать тот же
+    // диапазон — это правильное поведение, а не поломка.
+    if (/^\d+$/.test(label) && label !== '1' && s.range === first.range) {
+      console.log(`  !!! страница «${label}» показывает то же, что первая`)
+    }
 }
 
 await browser.close()
