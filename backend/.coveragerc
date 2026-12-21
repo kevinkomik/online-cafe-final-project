@@ -1,0 +1,16 @@
+[run]
+# Измеряем только код проекта. Управляющие команды (management/commands)
+# НЕ исключаются: они покрываются тестами menu/tests/test_commands.py.
+source = .
+omit =
+    */migrations/*
+    */tests/*
+    */manage.py
+    */config/wsgi.py
+    */config/asgi.py
+
+[report]
+# Показывать номера непокрытых строк, чтобы было видно, что осталось.
+show_missing = True
+# Не скрывать файлы со 100% покрытием в отчёте по умолчанию не нужно:
+# команда проверки сама передаёт --skip-covered.

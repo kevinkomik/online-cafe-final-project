@@ -1,0 +1,8 @@
+node_modules
+*.local
+.DS_Store
+
+# артефакты тестов
+test-results
+playwright-report
+coverage

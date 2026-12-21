@@ -1,0 +1,252 @@
+{
+  "info": {
+    "name": "Кафе «Тёплый угол» — API",
+    "description": "Коллекция запросов к API кафе. Перед началом выполните Login (admin@cafe.ru / admin12345) — токен подставится автоматически.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000" },
+    { "key": "access", "value": "" },
+    { "key": "refresh", "value": "" },
+    { "key": "orderId", "value": "1" },
+    { "key": "dishId", "value": "1" },
+    { "key": "reviewId", "value": "1" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{access}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "1. Auth",
+      "item": [
+        {
+          "name": "Регистрация",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"newclient@example.com\",\n  \"password\": \"strongpass123\",\n  \"full_name\": \"Новый Клиент\",\n  \"phone\": \"+7 999 000-11-22\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/register/" }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.collectionVariables.set('access', pm.response.json().access);",
+              "pm.collectionVariables.set('refresh', pm.response.json().refresh);"
+            ] }
+          }]
+        },
+        {
+          "name": "Вход (админ)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@cafe.ru\",\n  \"password\": \"admin12345\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login/" }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "const d = pm.response.json();",
+              "pm.collectionVariables.set('access', d.access);",
+              "pm.collectionVariables.set('refresh', d.refresh);"
+            ] }
+          }]
+        },
+        {
+          "name": "Вход (клиент)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"client@cafe.ru\",\n  \"password\": \"client12345\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login/" }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "const d = pm.response.json();",
+              "pm.collectionVariables.set('access', d.access);",
+              "pm.collectionVariables.set('refresh', d.refresh);"
+            ] }
+          }]
+        },
+        {
+          "name": "Обновить access",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"refresh\": \"{{refresh}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/auth/refresh/" }
+          }
+        },
+        {
+          "name": "Мой профиль",
+          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/auth/me/" } }
+        }
+      ]
+    },
+    {
+      "name": "2. Меню",
+      "item": [
+        {
+          "name": "Категории",
+          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/categories/" } }
+        },
+        {
+          "name": "Блюда + фильтры",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/dishes/?category=1&search=латте&min_price=100&max_price=500&ordering=-price",
+              "query": [
+                { "key": "category", "value": "1" },
+                { "key": "search", "value": "латте" },
+                { "key": "min_price", "value": "100" },
+                { "key": "max_price", "value": "500" },
+                { "key": "ordering", "value": "-price" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Блюдо",
+          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/dishes/{{dishId}}/" } }
+        },
+        {
+          "name": "Отзывы блюда",
+          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/dishes/{{dishId}}/reviews/" } }
+        }
+      ]
+    },
+    {
+      "name": "3. Заказы",
+      "item": [
+        {
+          "name": "Создать заказ",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delivery_type\": \"delivery\",\n  \"address\": \"ул. Пушкина, 12, кв. 4\",\n  \"phone\": \"+7 900 000-00-02\",\n  \"items\": [\n    { \"dish_id\": 1, \"quantity\": 2 },\n    { \"dish_id\": 3, \"quantity\": 1 }\n  ]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/orders/" }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('201 Created', () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set('orderId', pm.response.json().id);"
+            ] }
+          }]
+        },
+        {
+          "name": "Мои заказы",
+          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/orders/my/" } }
+        },
+        {
+          "name": "Заказ (polling статуса)",
+          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/orders/{{orderId}}/" } }
+        },
+        {
+          "name": "Отменить заказ",
+          "request": { "method": "POST", "url": { "raw": "{{baseUrl}}/api/orders/{{orderId}}/cancel/" } }
+        }
+      ]
+    },
+    {
+      "name": "4. Отзывы",
+      "item": [
+        {
+          "name": "Оставить отзыв",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": {{orderId}},\n  \"dish_id\": 1,\n  \"rating\": 5,\n  \"text\": \"Очень вкусно, спасибо!\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/reviews/" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Админка",
+      "item": [
+        {
+          "name": "Категории (CRUD)",
+          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/admin/categories/" } }
+        },
+        {
+          "name": "Создать категорию",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Новая категория\",\n  \"is_active\": true\n}" },
+            "url": { "raw": "{{baseUrl}}/api/admin/categories/" }
+          }
+        },
+        {
+          "name": "Блюда (админ)",
+          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/admin/dishes/?search=&category=" } }
+        },
+        {
+          "name": "Заказы (фильтр)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/admin/orders/?status=new", "query": [{ "key": "status", "value": "new" }] }
+          }
+        },
+        {
+          "name": "Сменить статус",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"accepted\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/admin/orders/{{orderId}}/status/" }
+          }
+        },
+        {
+          "name": "Отзывы на модерации",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/admin/reviews/?approved=false", "query": [{ "key": "approved", "value": "false" }] }
+          }
+        },
+        {
+          "name": "Одобрить отзыв",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"is_approved\": true\n}" },
+            "url": { "raw": "{{baseUrl}}/api/admin/reviews/{{reviewId}}/approve/" }
+          }
+        },
+        {
+          "name": "Статистика",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/stats/?from=2026-11-01&to=2026-11-30",
+              "query": [
+                { "key": "from", "value": "2026-11-01" },
+                { "key": "to", "value": "2026-11-30" }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

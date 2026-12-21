@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.sqlite3
+backend/staticfiles/
+# Фотографии блюд лежат в репозитории: иначе на свежем клоне витрина
+# остаётся без картинок, пока не отработает команда скачивания.
+# Каталог почищен — только 29 используемых файлов, около 3 МБ.
+!backend/media/dishes/*.jpg
+!backend/media/dishes/*.jpeg
+!backend/media/dishes/*.png
+!backend/media/dishes/*.webp
+!backend/media/dishes/CREDITS.md
+
+# Node
+node_modules/
+frontend/dist/
+.pnpm-store/
+
+# Окружение и данные
+.env
+data/
+tools/
+tmp/
+
+# Локальные переопределения переменных для docker compose (секреты не коммитим)
+.env.docker
+.env.docker.prod
+
+# IDE / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# резервные копии окружения не храним в репозитории
+.env.orig-backup
+*.orig-backup

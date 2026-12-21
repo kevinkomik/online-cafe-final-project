@@ -1,0 +1,86 @@
+# «КафеОнлайн» — окружение разработки.
+# Запуск:  docker compose up --build      (адреса: frontend http://localhost:5173, API http://localhost:8000)
+# Секретов в репозитории нет: подставляются значения по умолчанию из ${VAR:-default}.
+# Свои значения можно задать в корневом .env (docker compose читает его сам,
+# файл в .gitignore и в .dockerignore, поэтому в образ и в git он не попадает).
+
+name: cafe-online
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cafe_db}
+      POSTGRES_USER: ${POSTGRES_USER:-cafe}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cafe}
+    ports:
+      # наружу только на localhost: порт 5433 как в локальном backend/.env
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      target: dev
+    # settings.py читает отдельные переменные DB_* (не DATABASE_URL!),
+    # поэтому в контейнере обязательно DB_HOST=db и DB_PORT=5432.
+    environment:
+      DB_ENGINE: django.db.backends.postgresql
+      DB_NAME: ${POSTGRES_DB:-cafe_db}
+      DB_USER: ${POSTGRES_USER:-cafe}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-cafe}
+      DB_HOST: db
+      DB_PORT: "5432"
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-django-insecure-docker-dev-key-change-me}
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-True}
+      # web — чтобы работал прокси Vite (changeOrigin подменяет Host на web:8000)
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,web,0.0.0.0}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000}
+      DJANGO_CORS_ALLOWED_ORIGINS: ${DJANGO_CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      TIME_ZONE: ${TIME_ZONE:-Europe/Moscow}
+      DELIVERY_PRICE: ${DELIVERY_PRICE:-199.00}
+      FREE_DELIVERY_FROM: ${FREE_DELIVERY_FROM:-}
+      JWT_ACCESS_MINUTES: ${JWT_ACCESS_MINUTES:-120}
+      JWT_REFRESH_DAYS: ${JWT_REFRESH_DAYS:-7}
+    # переменные compose имеют приоритет над backend/.env: load_dotenv их не перезаписывает
+    command: python manage.py runserver 0.0.0.0:8000
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      target: dev
+    working_dir: /app
+    # node_modules вынесен в том, чтобы не пересобирать зависимости при каждом старте
+    command: sh -c "pnpm install --frozen-lockfile && pnpm dev"
+    environment:
+      # vite.config.js проксирует /api, /media, /static на этот адрес
+      VITE_PROXY_TARGET: http://web:8000
+      # без 0.0.0.0 dev-сервер слушает только localhost внутри контейнера
+      VITE_DEV_HOST: 0.0.0.0
+      VITE_USE_POLLING: ${VITE_USE_POLLING:-0}
+    ports:
+      - "${FRONTEND_HOST_PORT:-5173}:5173"
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    depends_on:
+      - web
+
+volumes:
+  pgdata:
+  frontend_node_modules:

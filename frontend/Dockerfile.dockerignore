@@ -1,0 +1,11 @@
+# Свой список исключений для frontend/Dockerfile:
+# корневой .dockerignore выкидывает frontend/ целиком (бэкенд-образу он не нужен),
+# здесь дерево frontend/ возвращается, но без node_modules, dist и локальных .env.
+*
+!frontend/
+!nginx/default.conf
+frontend/node_modules
+frontend/dist
+frontend/.env
+frontend/.env.*
+frontend/node.cmd

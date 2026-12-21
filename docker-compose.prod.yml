@@ -1,0 +1,111 @@
+# «КафеОнлайн» — прод-подобный стенд (gunicorn + nginx, DEBUG=False).
+# Запуск:  docker compose -f docker-compose.prod.yml up -d --build
+# Адрес:   http://localhost          (nginx: SPA + проксирование API на gunicorn)
+# Свои значения: скопируйте .env.docker.prod.example в .env.docker.prod и добавьте
+#   --env-file .env.docker.prod   (файл локальный, в git и в образ не попадает)
+
+name: cafe-online-prod
+
+# Общее для migrate и web: один и тот же образ и одинаковые переменные окружения
+x-app: &app
+  image: cafe-online-web:local
+  build:
+    context: .
+    target: prod
+  environment:
+    # settings.py читает отдельные переменные DB_* (не DATABASE_URL!)
+    DB_ENGINE: django.db.backends.postgresql
+    DB_NAME: ${POSTGRES_DB:-cafe_db}
+    DB_USER: ${POSTGRES_USER:-cafe}
+    DB_PASSWORD: ${POSTGRES_PASSWORD:-cafe}
+    DB_HOST: db
+    DB_PORT: "5432"
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-django-insecure-docker-prod-key-change-me}
+    DJANGO_DEBUG: ${DJANGO_DEBUG:-False}
+    # nginx проксирует с Host: $host (localhost) и внутренним healthcheck'ом
+    DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,web}
+    # сайт открывается на 80 порту: http://localhost
+    DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost,http://127.0.0.1}
+    DJANGO_CORS_ALLOWED_ORIGINS: ${DJANGO_CORS_ALLOWED_ORIGINS:-http://localhost,http://127.0.0.1}
+    TIME_ZONE: ${TIME_ZONE:-Europe/Moscow}
+    DELIVERY_PRICE: ${DELIVERY_PRICE:-199.00}
+    FREE_DELIVERY_FROM: ${FREE_DELIVERY_FROM:-}
+    JWT_ACCESS_MINUTES: ${JWT_ACCESS_MINUTES:-120}
+    JWT_REFRESH_DAYS: ${JWT_REFRESH_DAYS:-7}
+  volumes:
+    # общие тома: пишет migrate (collectstatic), читают web и nginx
+    - static_data:/app/staticfiles
+    - media_data:/app/media
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cafe_db}
+      POSTGRES_USER: ${POSTGRES_USER:-cafe}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cafe}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Миграции и collectstatic выполняются до старта web и завершаются
+  migrate:
+    <<: *app
+    command: sh -c "python manage.py migrate --noinput && python manage.py collectstatic --noinput"
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    <<: *app
+    restart: unless-stopped
+    expose:
+      - "8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/categories/')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  nginx:
+    image: cafe-online-nginx:local
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      target: prod
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - static_data:/app/staticfiles:ro
+      - media_data:/app/media:ro
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1/api/categories/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  pgdata:
+  static_data:
+  media_data:

@@ -1,0 +1,46 @@
+# Исключения для контекста сборки бэкенд-образа (Dockerfile в корне репозитория).
+# Главное: в образ не должны попасть .env (секреты), media, staticfiles и мусор сборки.
+
+.git
+.gitignore
+.github
+venv/
+.venv/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Секреты и локальные переопределения окружения.
+# .env (в т.ч. backend/.env) в образ не копируется — переменные приходят из compose.
+.env
+**/.env
+.env.docker
+.env.docker.prod
+*.orig-backup
+!**/.env.example
+!**/.env.docker.example
+!**/.env.docker.prod.example
+
+# Данные и артефакты: попадают в контейнеры через тома, а не через образ
+db.sqlite3
+media/
+**/media/
+staticfiles/
+**/staticfiles/
+data/
+tmp/
+tools/
+backups/
+
+# Фронтенд бэкенд-образу не нужен: сборку SPA раздаёт nginx (см. frontend/Dockerfile)
+frontend/
+
+# Инфраструктурные файлы внутрь образа не нужны
+Dockerfile
+docker-compose.yml
+docker-compose.prod.yml
+.dockerignore
+**/Dockerfile.dockerignore
+*.zip
