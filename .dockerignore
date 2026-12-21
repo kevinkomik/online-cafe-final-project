@@ -23,10 +23,17 @@ venv/
 !**/.env.docker.example
 !**/.env.docker.prod.example
 
-# Данные и артефакты: попадают в контейнеры через тома, а не через образ
+# Данные и артефакты: попадают в контейнеры через тома, а не через образ.
+#
+# Исключение — демонстрационные фотографии блюд. Они часть проекта (лежат
+# в git, см. backend/media/dishes/CREDITS.md), и без них на свежем стенде
+# витрина остаётся пустой: том media_data создаётся пустым, а команда
+# seed_demo рисует заглушки вместо настоящих снимков.
 db.sqlite3
 media/
 **/media/
+!backend/media/dishes
+!backend/media/dishes/**
 staticfiles/
 **/staticfiles/
 data/

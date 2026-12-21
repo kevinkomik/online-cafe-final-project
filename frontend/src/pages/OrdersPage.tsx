@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { extractErrorMessage } from '../api/client'
 import { orderQueries } from '../api/queries'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import StatusPill from '../components/StatusPill'
 import EmptyState from '../components/EmptyState'
 import ErrorState from '../components/ErrorState'
@@ -35,6 +36,8 @@ function OrderCardSkeleton() {
 
 export default function OrdersPage() {
   const ordersQuery = useQuery(orderQueries.my())
+
+  useDocumentTitle('Мои заказы')
 
   const orders = useMemo(
     () =>

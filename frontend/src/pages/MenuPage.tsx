@@ -6,6 +6,7 @@ import { menuQueries } from '../api/queries'
 import type { Category, Dish } from '../api/types'
 import { useCart } from '../context/CartContext'
 import { useToast } from '../context/ToastContext'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import DishCard from '../components/DishCard'
 import type { DishCardDish } from '../components/DishCard'
 import { DishGridSkeleton } from '../components/Skeleton'
@@ -259,6 +260,8 @@ function setParams(
 export default function MenuPage() {
   const { addItem } = useCart()
   const { success } = useToast()
+
+  useDocumentTitle('Меню')
 
   // Состояние списка живёт в адресе (Ф6): фильтры, поиск, сортировка, страница.
   const [searchParams, setSearchParams] = useSearchParams()

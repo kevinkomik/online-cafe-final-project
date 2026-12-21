@@ -11,6 +11,7 @@ import { adminMutations } from '../../api/mutations'
 import { adminQueries, menuQueries } from '../../api/queries'
 import type { Category, Dish } from '../../api/types'
 import { useToast } from '../../context/ToastContext'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import Modal from '../../components/Modal'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import DishImage from '../../components/DishImage'
@@ -330,6 +331,9 @@ function DishFormModal({ open, onClose, dish, categories }: DishFormModalProps) 
 
 export default function AdminDishesPage() {
   const { success, error: toastError } = useToast()
+
+  useDocumentTitle('Блюда')
+
   // Поиск и фильтр по категории живут в адресе (Ф6).
   const [searchParams, setSearchParams] = useSearchParams()
   const search = searchParams.get('search') ?? ''

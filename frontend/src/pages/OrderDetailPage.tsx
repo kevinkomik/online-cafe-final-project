@@ -9,6 +9,7 @@ import { orderMutations, reviewMutations } from '../api/mutations'
 import { orderQueries } from '../api/queries'
 import type { Order, OrderItem, OrderStatus } from '../api/types'
 import { useToast } from '../context/ToastContext'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import StatusPill from '../components/StatusPill'
 import DishImage from '../components/DishImage'
 import Modal from '../components/Modal'
@@ -252,6 +253,10 @@ export default function OrderDetailPage() {
   const { success, error: toastError } = useToast()
 
   const orderId = parseRouteId(idParam)
+
+  // Заголовок вкладки (Ф12) — до ранних return (загрузка, «заказ не найден»).
+  useDocumentTitle(orderId !== null ? `Заказ №${orderId}` : 'Заказ')
+
   const [cancelOpen, setCancelOpen] = useState(false)
   const [reviewItem, setReviewItem] = useState<OrderItem | null>(null)
   const [reviewedDishes, setReviewedDishes] = useState<number[]>([])

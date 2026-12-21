@@ -8,6 +8,7 @@ import { adminMutations } from '../../api/mutations'
 import { adminQueries } from '../../api/queries'
 import type { Category } from '../../api/types'
 import { useToast } from '../../context/ToastContext'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import Modal from '../../components/Modal'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import EmptyState from '../../components/EmptyState'
@@ -137,6 +138,9 @@ function CategoryModal({ open, onClose, category }: CategoryModalProps) {
 
 export default function AdminCategoriesPage() {
   const { success, error: toastError } = useToast()
+
+  useDocumentTitle('Категории')
+
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Category | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null)

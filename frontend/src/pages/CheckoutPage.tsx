@@ -10,6 +10,7 @@ import type { Order, OrderCreateRequest } from '../api/types'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { useToast } from '../context/ToastContext'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import DishImage from '../components/DishImage'
 import EmptyState from '../components/EmptyState'
 import PageHeader from '../components/PageHeader'
@@ -59,6 +60,9 @@ export default function CheckoutPage() {
   const { items, count, subtotal, deliveryType, setDeliveryType, deliveryPrice, total, clearCart } = useCart()
   const { success } = useToast()
   const navigate = useNavigate()
+
+  // Заголовок вкладки (Ф12) — до ранних return (успех заказа, пустая корзина).
+  useDocumentTitle('Оформление заказа')
 
   const [formError, setFormError] = useState('')
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null)

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { extractErrorMessage, menuApi } from '../api/client'
+import { extractErrorMessage } from '../api/client'
 import { menuQueries } from '../api/queries'
-import type { Review } from '../api/types'
 import { useCart } from '../context/CartContext'
 import { useToast } from '../context/ToastContext'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import DishImage from '../components/DishImage'
 import Stars from '../components/Stars'
 import QuantityStepper from '../components/QuantityStepper'
@@ -46,22 +46,30 @@ export default function DishPage() {
   const dishId = parseRouteId(idParam)
   const [quantity, setQuantity] = useState(1)
 
+  // Блюдо и отзывы — два отдельных запроса со своими ключами.
+  //
+  // Раньше здесь был один запрос с ключом menuQueries.dish(id), который
+  // возвращал {dish, reviews}. Но тот же ключ использует загрузчик маршрута
+  // (см. dishLoader в App.tsx), а он кладёт в кэш просто блюдо. Страница
+  // читала данные загрузчика, data.dish оказывался пустым — и блюдо
+  // показывалось как «не найдено», хотя API отвечал 200.
   const dishQuery = useQuery({
-    queryKey: menuQueries.dish(dishId ?? 0).queryKey,
-    queryFn: async () => {
-      if (!dishId) return null
-      // Отзывы — необязательный блок: их сбой не должен ломать страницу блюда.
-      const [dish, reviews] = await Promise.all([
-        menuApi.dish(dishId),
-        menuApi.dishReviews(dishId).catch((): Review[] => []),
-      ])
-      return { dish, reviews }
-    },
+    ...menuQueries.dish(dishId ?? 0),
     enabled: dishId !== null,
   })
+  const reviewsQuery = useQuery({
+    ...menuQueries.dishReviews(dishId ?? 0),
+    // Отзывы — необязательный блок: их сбой не должен ломать страницу блюда.
+    enabled: dishId !== null,
+    retry: false,
+  })
 
-  const dish = dishQuery.data?.dish ?? null
-  const reviews = useMemo(() => dishQuery.data?.reviews ?? [], [dishQuery.data])
+  const dish = dishQuery.data ?? null
+  const reviews = useMemo(() => reviewsQuery.data ?? [], [reviewsQuery.data])
+
+  // Заголовок вкладки (Ф12) — до ранних return: имя блюда приходит запросом,
+  // поэтому сначала показываем нейтральное «Блюдо», а затем название.
+  useDocumentTitle(dish?.name ?? 'Блюдо')
 
   useEffect(() => {
     setQuantity(1)

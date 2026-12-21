@@ -21,6 +21,7 @@ import { extractErrorMessage } from '../../api/client'
 import type { StatsFilters } from '../../api/client'
 import { adminQueries } from '../../api/queries'
 import type { Stats } from '../../api/types'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import ErrorState from '../../components/ErrorState'
 import ExportButtons from '../../components/ExportButtons'
 import { BlockSkeleton } from '../../components/Skeleton'
@@ -216,6 +217,9 @@ interface MergedPoint {
 export default function AdminStatsPage() {
   // Период отчёта хранится в адресе (Ф6) — ссылкой можно поделиться.
   const [searchParams, setSearchParams] = useSearchParams()
+
+  useDocumentTitle('Статистика')
+
   const presetParam = searchParams.get('preset')
   const preset = presetParam ?? DEFAULT_PRESET
   const presetDates = useMemo(() => presetRange(preset), [preset])

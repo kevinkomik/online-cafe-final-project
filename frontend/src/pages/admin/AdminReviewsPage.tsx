@@ -7,6 +7,7 @@ import { adminMutations } from '../../api/mutations'
 import { adminQueries } from '../../api/queries'
 import type { Review } from '../../api/types'
 import { useToast } from '../../context/ToastContext'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import EmptyState from '../../components/EmptyState'
 import ErrorState from '../../components/ErrorState'
 import Stars from '../../components/Stars'
@@ -55,6 +56,9 @@ function ReviewCardSkeleton() {
 export default function AdminReviewsPage() {
   const { success, error: toastError } = useToast()
   const [searchParams, setSearchParams] = useSearchParams()
+
+  useDocumentTitle('Отзывы')
+
   const tab = tabById(searchParams.get('tab'))
   const filters = tab.params
 

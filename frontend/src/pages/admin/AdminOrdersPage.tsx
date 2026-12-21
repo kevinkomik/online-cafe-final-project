@@ -7,6 +7,7 @@ import { adminMutations } from '../../api/mutations'
 import { adminQueries } from '../../api/queries'
 import type { Order, OrderStatus } from '../../api/types'
 import { useToast } from '../../context/ToastContext'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import Modal from '../../components/Modal'
 import ExportButtons from '../../components/ExportButtons'
 import StatusPill from '../../components/StatusPill'
@@ -213,6 +214,9 @@ function OrderDrawer({ order, open, onClose, onStatusChange, updating }: OrderDr
 
 export default function AdminOrdersPage() {
   const { success, error: toastError } = useToast()
+
+  useDocumentTitle('Заказы')
+
   // Фильтры списка живут в адресе (Ф6).
   const [searchParams, setSearchParams] = useSearchParams()
   const status = searchParams.get('status') ?? ''

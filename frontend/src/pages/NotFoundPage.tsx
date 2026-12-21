@@ -1,7 +1,10 @@
 import { Link } from 'react-router'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { CoffeeCupIcon } from '../components/icons'
 
 export default function NotFoundPage() {
+  useDocumentTitle('Страница не найдена')
+
   return (
     <div className="container-page flex min-h-[60vh] flex-col items-center justify-center py-16 text-center">
       <span className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-accent/10 text-accent">

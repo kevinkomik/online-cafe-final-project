@@ -2,6 +2,7 @@ import { Navigate, Outlet, RouterProvider, createBrowserRouter } from 'react-rou
 import type { LoaderFunctionArgs, RouteObject } from 'react-router'
 import Layout from './components/Layout'
 import AdminLayout from './components/AdminLayout'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import ScrollToTop from './components/ScrollToTop'
 import { AdminRoute, ProtectedRoute } from './components/RoutesGuards'
 import AuthPage from './pages/AuthPage'
@@ -99,7 +100,15 @@ function RootRoute() {
   return (
     <>
       <ScrollToTop />
-      <Outlet />
+      {/*
+        Граница ошибок (Ф10) стоит на уровне каркаса: ошибка отрисовки
+        внутри любой страницы показывает сообщение и ссылку на главную,
+        а не роняет всё приложение в белый экран. Каркас и шапка при этом
+        остаются на месте — пользователю есть куда нажать.
+      */}
+      <ErrorBoundary>
+        <Outlet />
+      </ErrorBoundary>
     </>
   )
 }

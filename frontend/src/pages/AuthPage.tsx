@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from '../lib/zod'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { extractErrorMessage, extractFieldErrors } from '../api/client'
 import type { LoginRequest, RegisterRequest } from '../api/types'
 import { BrandMark } from '../components/Layout'
@@ -158,6 +159,10 @@ export default function AuthPage({ mode = 'login' }: AuthPageProps) {
   const { login, register: registerUser, user, booting } = useAuth()
   const { success } = useToast()
   const navigate = useNavigate()
+
+  // Заголовок вкладки (Ф12) зависит от режима страницы: вход или регистрация.
+  useDocumentTitle(isLogin ? 'Вход' : 'Регистрация')
+
   const [searchParams] = useSearchParams()
   const nextParam = searchParams.get('next')
 

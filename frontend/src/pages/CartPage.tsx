@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router'
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import DishImage from '../components/DishImage'
 import QuantityStepper from '../components/QuantityStepper'
 import EmptyState from '../components/EmptyState'
@@ -25,6 +26,9 @@ export default function CartPage() {
   const { user } = useAuth()
   const { success } = useToast()
   const navigate = useNavigate()
+
+  // Заголовок вкладки (Ф12) — до раннего return для пустой корзины.
+  useDocumentTitle('Корзина')
 
   if (items.length === 0) {
     return (
