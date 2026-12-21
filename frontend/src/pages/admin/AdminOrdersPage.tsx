@@ -8,6 +8,7 @@ import { adminQueries } from '../../api/queries'
 import type { Order, OrderStatus } from '../../api/types'
 import { useToast } from '../../context/ToastContext'
 import Modal from '../../components/Modal'
+import ExportButtons from '../../components/ExportButtons'
 import StatusPill from '../../components/StatusPill'
 import EmptyState from '../../components/EmptyState'
 import ErrorState from '../../components/ErrorState'
@@ -336,6 +337,15 @@ export default function AdminOrdersPage() {
             onChange={(event) => setSearchInput(event.target.value)}
             placeholder="Поиск по номеру, имени или телефону"
             className="input !pl-9"
+          />
+        </div>
+        {/* Выгрузка (Р4) идёт по тем же фильтрам, что и список на экране */}
+        <div className="border-t border-line pt-3">
+          <ExportButtons
+            report="orders"
+            label="Заказы"
+            filters={filters}
+            formats={['csv', 'xlsx', 'pdf']}
           />
         </div>
       </div>

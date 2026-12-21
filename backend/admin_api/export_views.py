@@ -26,6 +26,7 @@ from .exporters import (
     stats_sheets,
     xlsx_bytes,
 )
+from .pdf import PDF_MIME, build_orders_pdf, build_stats_pdf
 from .views import (
     DISH_FILTER_PARAMETERS,
     ORDER_FILTER_PARAMETERS,
@@ -61,6 +62,17 @@ def _filename(prefix: str, extension: str, start=None, end=None) -> str:
     if start is None or end is None:
         return f"{prefix}.{extension}"
     return f"{prefix}_{start:%Y-%m-%d}_{end:%Y-%m-%d}.{extension}"
+
+
+def dishes_queryset():
+    """Блюда с рейтингом и числом отзывов — в устойчивом порядке.
+
+    Явная сортировка обязательна: `dish_queryset()` добавляет агрегаты
+    (GROUP BY), а Django не применяет `Meta.ordering` к группирующим запросам —
+    без `order_by` строки в отчёте шли бы в произвольном порядке, и две
+    выгрузки одного и того же списка отличались бы друг от друга.
+    """
+    return dish_queryset().order_by("id")
 
 
 class BaseExportView(APIView):
@@ -125,7 +137,7 @@ class ExportOrdersXlsxView(BaseExportView):
 )
 class ExportDishesCsvView(BaseExportView):
     def build(self, request):
-        dishes = filter_dishes(dish_queryset(), request.query_params)
+        dishes = filter_dishes(dishes_queryset(), request.query_params)
         headers, rows, _ = dishes_table(dishes)
         return csv_bytes(headers, rows), CSV_MIME, _filename("dishes", "csv")
 
@@ -142,7 +154,7 @@ class ExportDishesCsvView(BaseExportView):
 )
 class ExportDishesXlsxView(BaseExportView):
     def build(self, request):
-        dishes = filter_dishes(dish_queryset(), request.query_params)
+        dishes = filter_dishes(dishes_queryset(), request.query_params)
         headers, rows, number_formats = dishes_table(dishes)
         sheet = Sheet(title="Блюда", headers=headers, rows=rows, number_formats=number_formats)
         return xlsx_bytes([sheet]), XLSX_MIME, _filename("dishes", "xlsx")
@@ -165,3 +177,42 @@ class ExportStatsXlsxView(BaseExportView):
         data = collect_stats(start, end)
         sheets = stats_sheets(data, start, end)
         return xlsx_bytes(sheets), XLSX_MIME, _filename("stats", "xlsx", start, end)
+
+
+@extend_schema(
+    summary="Печатная форма заказов в PDF",
+    parameters=ORDER_FILTER_PARAMETERS,
+    responses={(200, PDF_MIME): OpenApiTypes.BINARY, **ERROR_RESPONSES},
+    description=(
+        "Готовая к печати форма списка заказов за период: таблица с клиентом, "
+        "телефоном, статусом и суммой. Длинная таблица переносится на следующие "
+        "страницы с повтором заголовков, внизу — номер страницы. "
+        "Фильтры те же, что у списка заказов: from, to, status, delivery_type, search."
+    ),
+)
+class ExportOrdersPdfView(BaseExportView):
+    def build(self, request):
+        start, end = resolve_period(request.query_params)
+        orders = list(filter_orders(orders_queryset(), request.query_params))
+        return (
+            build_orders_pdf(orders, start, end),
+            PDF_MIME,
+            _filename("orders", "pdf", start, end),
+        )
+
+
+@extend_schema(
+    summary="Печатная форма сводки по продажам в PDF",
+    parameters=PERIOD_PARAMETERS,
+    responses={(200, PDF_MIME): OpenApiTypes.BINARY, **ERROR_RESPONSES},
+    description=(
+        "Готовая к печати сводка за период: итоги (заказы, выручка, средний чек, "
+        "клиенты), выручка по дням и топ блюд. Цифры совпадают с /api/admin/stats/. "
+        "Отменённые заказы в расчёт не входят."
+    ),
+)
+class ExportStatsPdfView(BaseExportView):
+    def build(self, request):
+        start, end = resolve_period(request.query_params)
+        data = collect_stats(start, end)
+        return build_stats_pdf(data, start, end), PDF_MIME, _filename("stats", "pdf", start, end)

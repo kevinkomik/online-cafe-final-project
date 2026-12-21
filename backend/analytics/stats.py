@@ -47,9 +47,9 @@ def collect_stats(start, end):
 
     Отменённые заказы в расчёт не входят — они не приносят выручки.
     """
-    orders = Order.objects.filter(
-        created_at__date__gte=start, created_at__date__lte=end
-    ).exclude(status=Order.Status.CANCELLED)
+    orders = Order.objects.filter(created_at__date__gte=start, created_at__date__lte=end).exclude(
+        status=Order.Status.CANCELLED
+    )
 
     # --- заказы и выручка по дням (с заполнением нулевых дней) ---
     orders_raw = (

@@ -6,6 +6,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from '../../lib/zod'
 import { extractErrorMessage, extractFieldErrors } from '../../api/client'
+import type { ExportFilters } from '../../api/exports'
 import { adminMutations } from '../../api/mutations'
 import { adminQueries, menuQueries } from '../../api/queries'
 import type { Category, Dish } from '../../api/types'
@@ -15,6 +16,7 @@ import ConfirmDialog from '../../components/ConfirmDialog'
 import DishImage from '../../components/DishImage'
 import EmptyState from '../../components/EmptyState'
 import ErrorState from '../../components/ErrorState'
+import ExportButtons from '../../components/ExportButtons'
 import { RowSkeleton } from '../../components/Skeleton'
 import { formatPrice } from '../../lib/format'
 import {
@@ -383,6 +385,14 @@ export default function AdminDishesPage() {
     })
   }, [dishes, search, categoryFilter])
 
+  // Фильтры выгрузки (Р4): те же поиск и категория, что и у списка на экране
+  const exportFilters = useMemo<ExportFilters>(() => {
+    const result: ExportFilters = {}
+    if (search) result.search = search
+    if (categoryFilter !== 'all') result.category = categoryFilter
+    return result
+  }, [search, categoryFilter])
+
   const toggleMutation = useMutation({
     ...adminMutations.toggleDishAvailability(),
     onSuccess: (_updated, variables) => {
@@ -482,6 +492,10 @@ export default function AdminDishesPage() {
               </option>
             ))}
           </select>
+        </div>
+        {/* Выгрузка (Р4) идёт по тем же фильтрам, что и список на экране */}
+        <div className="sm:pb-2">
+          <ExportButtons report="dishes" label="Блюда" filters={exportFilters} />
         </div>
       </div>
 

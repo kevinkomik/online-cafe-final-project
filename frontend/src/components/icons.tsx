@@ -252,3 +252,11 @@ export const FilterIcon = (props: IconProps) => (
     <path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
   </svg>
 )
+
+export const DownloadIcon = (props: IconProps) => (
+  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" {...props}>
+    <path d="M12 4v11" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+    <path d="m7.5 10.5 4.5 4.5 4.5-4.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M5 19h14" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+  </svg>
+)

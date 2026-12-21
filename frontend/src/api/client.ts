@@ -112,8 +112,11 @@ function refreshAccessToken(): Promise<string> {
  * fetch для openapi-fetch: подставляет Bearer-токен и один раз повторяет
  * запрос после 401, обновив access-токен. Клонируем Request до первой отправки,
  * поэтому повтор работает и для запросов с телом (POST/PATCH).
+ *
+ * Экспортируется ещё и напрямую: выгрузка файлов (Р4) — это обычный fetch
+ * с токеном, но обновление access-токена ей нужно ровно такое же.
  */
-async function apiFetch(input: Request): Promise<Response> {
+export async function authorizedFetch(input: Request): Promise<Response> {
   const token = tokenStore.getAccess()
   const first = input.clone()
   if (token) first.headers.set('Authorization', `Bearer ${token}`)
@@ -140,7 +143,7 @@ async function apiFetch(input: Request): Promise<Response> {
 }
 
 /** Типизированный клиент API: baseUrl + наш fetch с авторизацией. */
-export const apiClient = createClient<paths>({ baseUrl: API_BASE_URL, fetch: apiFetch })
+export const apiClient = createClient<paths>({ baseUrl: API_BASE_URL, fetch: authorizedFetch })
 
 interface ApiResult<T> {
   data?: T

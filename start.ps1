@@ -1,75 +1,85 @@
-# Запуск приложения «Кафе «Тёплый угол»» (production-подобный режим):
-# поднимает портативный PostgreSQL (если не запущен) и Django, который отдаёт
-# собранный React из frontend/dist.
+﻿# Запуск «КафеОнлайн» в режиме разработки одной командой.
 #
-#   .\start.ps1
+# Поднимает контейнеры (PostgreSQL, бэкенд, фронтенд), применяет миграции
+# и при первом запуске наполняет базу демо-данными.
 #
-# Сайт: http://127.0.0.1:8000
-# API:  http://127.0.0.1:8000/api/
-# Админка Django: http://127.0.0.1:8000/django-admin/
+#   .\start.ps1              обычный запуск
+#   .\start.ps1 -Reset       пересоздать базу с нуля (демо-данные заново)
+#
+# Адреса после запуска:
+#   сайт  — http://localhost:5173
+#   API   — http://localhost:8000/api/
+#   Swagger — http://localhost:8000/api/docs/
+#
+# Вход: client@cafe.ru / client12345  (покупатель)
+#       admin@cafe.ru  / admin12345  (администратор)
+# Логин — адрес почты: отдельного поля username в модели нет.
+
+param(
+    [switch]$Reset
+)
 
 $ErrorActionPreference = "Stop"
-$root = $PSScriptRoot
-$pgBin = Join-Path $root "tools\pg\pgsql\bin"
-$pgData = Join-Path $root "data\pgdata"
-$frontendIndex = Join-Path $root "frontend\dist\index.html"
+Set-Location $PSScriptRoot
 
-function Test-Port([int]$port) {
+function Test-Docker {
     try {
-        $client = New-Object System.Net.Sockets.TcpClient
-        $client.Connect("127.0.0.1", $port)
-        $client.Close()
+        docker info 2>&1 | Out-Null
         return $true
     } catch {
         return $false
     }
 }
 
-if (-not (Test-Path (Join-Path $pgBin "postgres.exe"))) {
-    Write-Host "PostgreSQL не найден в tools\pg." -ForegroundColor Red
-    Write-Host "Установите PostgreSQL и укажите параметры в backend\.env," -ForegroundColor Yellow
-    Write-Host "либо распакуйте портативную сборку в tools\pg (см. README)." -ForegroundColor Yellow
+if (-not (Test-Docker)) {
+    Write-Host "Docker не запущен." -ForegroundColor Red
+    Write-Host "Запустите Docker Desktop и повторите." -ForegroundColor Yellow
     exit 1
 }
 
-if (-not (Test-Path $pgData)) {
-    Write-Host "Первый запуск: инициализирую кластер PostgreSQL..." -ForegroundColor Cyan
-    New-Item -ItemType Directory -Force -Path (Split-Path $pgData) | Out-Null
-    & "$pgBin\initdb.exe" -D $pgData -U cafe -A trust --encoding=UTF8 --no-locale | Out-Null
-    Add-Content -Path (Join-Path $pgData "postgresql.conf") -Value "`nport = 5433`nlisten_addresses = '127.0.0.1'`n"
+if ($Reset) {
+    Write-Host "Пересоздаю базу данных..." -ForegroundColor Yellow
+    docker compose down -v
 }
 
-if (-not (Test-Port 5433)) {
-    Write-Host "Запускаю PostgreSQL на порту 5433..." -ForegroundColor Cyan
-    Start-Process -FilePath (Join-Path $pgBin "postgres.exe") `
-        -ArgumentList @("-D", $pgData) -WindowStyle Hidden
-    for ($i = 0; $i -lt 30; $i++) {
-        Start-Sleep -Milliseconds 500
-        if (Test-Port 5433) { break }
-    }
-    if (-not (Test-Port 5433)) {
-        Write-Host "Не удалось запустить PostgreSQL. Смотрите data\pg.log" -ForegroundColor Red
-        exit 1
-    }
+Write-Host "Поднимаю контейнеры..." -ForegroundColor Cyan
+docker compose up -d --build
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Не удалось поднять контейнеры." -ForegroundColor Red
+    exit 1
+}
+
+Write-Host "Жду готовности базы данных..." -ForegroundColor Cyan
+$ready = $false
+for ($i = 0; $i -lt 30; $i++) {
+    $health = docker compose ps db --format "{{.Health}}" 2>$null
+    if ($health -eq "healthy") { $ready = $true; break }
+    Start-Sleep -Seconds 2
+}
+if (-not $ready) {
+    Write-Host "База данных не поднялась за минуту. Смотрите: docker compose logs db" -ForegroundColor Red
+    exit 1
+}
+
+Write-Host "Применяю миграции..." -ForegroundColor Cyan
+docker compose exec -T web python manage.py migrate --noinput
+
+# Демо-данные нужны только при пустой базе: иначе повторный запуск
+# плодил бы дубли блюд и заказов.
+$dishCount = docker compose exec -T web python -c "import os,django;os.environ.setdefault('DJANGO_SETTINGS_MODULE','config.settings');django.setup();from menu.models import Dish;print(Dish.objects.count())"
+$dishCount = ($dishCount | Select-Object -Last 1).Trim()
+
+if ($dishCount -eq "0") {
+    Write-Host "Наполняю базу демо-данными (это займёт около минуты)..." -ForegroundColor Cyan
+    docker compose exec -T web python manage.py seed_demo
 } else {
-    Write-Host "PostgreSQL уже запущен на порту 5433." -ForegroundColor Green
-}
-
-if (-not (Test-Path $frontendIndex)) {
-    Write-Host "Фронтенд не собран. Выполните:" -ForegroundColor Yellow
-    Write-Host "  cd frontend" -ForegroundColor Yellow
-    Write-Host "  pnpm install" -ForegroundColor Yellow
-    Write-Host "  pnpm build" -ForegroundColor Yellow
-    Write-Host "Пока запускаю только API." -ForegroundColor Yellow
+    Write-Host "Демо-данные уже загружены (блюд: $dishCount)." -ForegroundColor DarkGray
 }
 
 Write-Host ""
-Write-Host "  Сайт:    http://127.0.0.1:8000" -ForegroundColor Green
-Write-Host "  API:     http://127.0.0.1:8000/api/" -ForegroundColor Green
-Write-Host "  Django:  http://127.0.0.1:8000/django-admin/" -ForegroundColor Green
-Write-Host "  Вход:    admin@cafe.ru / admin12345  (админ)" -ForegroundColor Green
-Write-Host "           client@cafe.ru / client12345 (клиент)" -ForegroundColor Green
+Write-Host "Готово. Открывайте http://localhost:5173" -ForegroundColor Green
 Write-Host ""
-
-Set-Location (Join-Path $root "backend")
-python manage.py runserver 127.0.0.1:8000
+Write-Host "  покупатель   client@cafe.ru / client12345"
+Write-Host "  администратор admin@cafe.ru / admin12345"
+Write-Host ""
+Write-Host "Остановить: docker compose down" -ForegroundColor DarkGray

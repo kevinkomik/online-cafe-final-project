@@ -108,12 +108,17 @@ class Sheet:
     number_formats: Sequence[str | None] = ()
 
 
+def _boolean_text(value: bool) -> str:
+    """Булево в отчёте — человекочитаемое «да»/«нет», а не TRUE/FALSE."""
+    return "да" if value else "нет"
+
+
 def _csv_value(value) -> str:
     """Приводит значение ячейки к строке, которую правильно поймёт Excel."""
     if value is None:
         return ""
     if isinstance(value, bool):
-        return "да" if value else "нет"
+        return _boolean_text(value)
     if isinstance(value, datetime):
         moment = timezone.localtime(value) if timezone.is_aware(value) else value
         return moment.strftime("%d.%m.%Y %H:%M")
@@ -145,13 +150,22 @@ def csv_bytes(headers: Sequence[str], rows: Sequence[Sequence[Any]]) -> bytes:
 
 
 def _xlsx_value(value):
-    """Числа должны попасть в книгу числами, а не строками.
+    """Приводит значение ячейки к типу, который понимает Excel.
 
-    Иначе в Excel не работают суммы, сортировка и формат ячеек, а выгрузка
-    превращается в картинку с цифрами.
+    Числа должны попасть в книгу числами, а не строками: иначе в Excel не
+    работают суммы, сортировка и формат ячеек, а выгрузка превращается
+    в картинку с цифрами.
+
+    Даты Excel хранит без часового пояса, поэтому переводим их в местное время
+    проекта и снимаем tzinfo — иначе openpyxl отказывается сохранять книгу.
     """
+    if isinstance(value, bool):
+        return _boolean_text(value)
     if isinstance(value, Decimal):
         return float(value)
+    if isinstance(value, datetime):
+        moment = timezone.localtime(value) if timezone.is_aware(value) else value
+        return moment.replace(tzinfo=None)
     return value
 
 

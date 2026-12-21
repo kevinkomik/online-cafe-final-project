@@ -51,3 +51,23 @@ if (typeof globalThis.ResizeObserver !== 'function') {
     disconnect() {}
   }
 }
+
+// jsdom не реализует Blob.text() и Blob.arrayBuffer() — их нет в его версии
+// спецификации. Читаем через FileReader: он в jsdom есть и работает.
+if (typeof Blob.prototype.text !== 'function') {
+  const readAs = (blob: Blob, method: 'readAsText' | 'readAsArrayBuffer') =>
+    new Promise<never>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result as never)
+      reader.onerror = () => reject(reader.error)
+      reader[method](blob)
+    })
+
+  Blob.prototype.text = function text(this: Blob): Promise<string> {
+    return readAs(this, 'readAsText')
+  }
+
+  Blob.prototype.arrayBuffer = function arrayBuffer(this: Blob): Promise<ArrayBuffer> {
+    return readAs(this, 'readAsArrayBuffer')
+  }
+}

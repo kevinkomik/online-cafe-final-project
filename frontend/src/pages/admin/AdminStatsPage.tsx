@@ -22,6 +22,7 @@ import type { StatsFilters } from '../../api/client'
 import { adminQueries } from '../../api/queries'
 import type { Stats } from '../../api/types'
 import ErrorState from '../../components/ErrorState'
+import ExportButtons from '../../components/ExportButtons'
 import { BlockSkeleton } from '../../components/Skeleton'
 import { formatChartDate, formatPrice, isoDate } from '../../lib/format'
 import { CalendarIcon, ChartIcon, ClockIcon, ReceiptIcon, UserIcon } from '../../components/icons'
@@ -347,6 +348,13 @@ export default function AdminStatsPage() {
               />
             </div>
           </div>
+          {/* Выгрузка (Р4) идёт за тот же период, что показан на графиках */}
+          <ExportButtons
+            report="stats"
+            label="Сводка"
+            filters={filters}
+            formats={['xlsx', 'pdf']}
+          />
         </div>
       </div>
 

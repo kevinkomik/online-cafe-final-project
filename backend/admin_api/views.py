@@ -57,9 +57,7 @@ def orders_queryset():
     уходил бы отдельный запрос к базе (N+1).
     """
     return (
-        Order.objects.select_related("user")
-        .prefetch_related("items__dish")
-        .order_by("-created_at")
+        Order.objects.select_related("user").prefetch_related("items__dish").order_by("-created_at")
     )
 
 
