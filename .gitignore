@@ -24,8 +24,13 @@ tools/
 tmp/
 
 # Локальные переопределения переменных для docker compose (секреты не коммитим)
+.env
+.env.prod
 .env.docker
 .env.docker.prod
+
+# Сертификаты для HTTPS-стенда — секрет. Генерируются командой из README.
+nginx/certs/
 
 # IDE / OS
 .vscode/

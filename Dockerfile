@@ -22,7 +22,13 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
 # BASE_DIR = /app  ->  STATIC_ROOT=/app/staticfiles, MEDIA_ROOT=/app/media
 # WSGI-модуль — config.wsgi:application (config/wsgi.py)
-RUN useradd --uid 1000 --create-home app && chown -R app:app /app
+#
+# Каталоги для статики и медиа создаём здесь и сразу отдаём пользователю app.
+# Иначе Docker создаст точку монтирования тома сам — от root, и collectstatic
+# в контейнере, который работает не от root, упадёт с Permission denied.
+RUN mkdir -p /app/staticfiles /app/media \
+    && useradd --uid 1000 --create-home app \
+    && chown -R app:app /app
 
 
 # Разработка: код монтируется томом ./backend:/app, runserver сам перезапускается
