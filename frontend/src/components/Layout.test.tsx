@@ -46,29 +46,27 @@ function serveGrowingUnreadCount(counter: { requests: number }) {
 }
 
 /**
- * Перехватывает setInterval, не подменяя его: id и вызов остаются настоящими,
- * поэтому clearInterval в компоненте действительно снимает наш таймер. Хранит
- * задержку, id и колбэк именно таймера опроса (30 000 мс).
+ * Перехватывает setInterval, не подменяя его: вызов и возвращённый id остаются
+ * настоящими, поэтому clearInterval в компоненте действительно снимает наш
+ * таймер. find() отдаёт колбэк и id именно таймера опроса (задержка 30 000 мс).
  */
 function trackUnreadPoll() {
-  const state: { delay: number; timerId: number; callback: (() => void) | null } = {
-    delay: 0,
-    timerId: 0,
-    callback: null,
-  }
-  const realSetInterval = window.setInterval.bind(window)
-  vi.spyOn(window, 'setInterval').mockImplementation((handler, timeout, ...args: unknown[]) => {
-    const id = realSetInterval(handler, timeout, ...args)
-    if (timeout === 30_000 && typeof handler === 'function') {
-      state.delay = timeout
-      state.timerId = id
-      state.callback = () => {
-        handler()
+  const intervalSpy = vi.spyOn(window, 'setInterval')
+  return {
+    find(): { callback: () => void; timerId: unknown } | null {
+      const index = intervalSpy.mock.calls.findIndex(([, delay]) => delay === 30_000)
+      if (index < 0) return null
+      const handler = intervalSpy.mock.calls[index][0]
+      if (typeof handler !== 'function') return null
+      const timerId: unknown = intervalSpy.mock.results[index]?.value
+      return {
+        callback: () => {
+          handler()
+        },
+        timerId,
       }
-    }
-    return id
-  })
-  return state
+    },
+  }
 }
 
 /**
@@ -101,7 +99,7 @@ describe('Layout — счётчик непрочитанных уведомле�
     signIn()
     const counter = { requests: 0 }
     serveGrowingUnreadCount(counter)
-    const poll = trackUnreadPoll()
+    const pollTracker = trackUnreadPoll()
     const clearIntervalSpy = vi.spyOn(window, 'clearInterval')
 
     const { unmount } = renderLayout()
@@ -112,13 +110,12 @@ describe('Layout — счётчик непрочитанных уведомле�
     ).toBeInTheDocument()
 
     // Опрос идёт ровно раз в 30 секунд (М3).
-    expect(poll.delay).toBe(30_000)
-    const pollCallback = poll.callback
-    if (!pollCallback) throw new Error('таймер опроса не создан')
+    const poll = pollTracker.find()
+    if (!poll) throw new Error('таймер опроса (30 000 мс) не создан')
 
     // Браузер вызвал бы этот колбэк сам через 30 секунд — вызываем вручную.
     await act(async () => {
-      pollCallback()
+      poll.callback()
     })
 
     expect(
