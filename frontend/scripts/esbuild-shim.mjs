@@ -73,7 +73,7 @@ export async function transform(input, options = {}) {
   return { code, map: emptyMap(filename), warnings: [] }
 }
 
-export function transformSync(input, options = {}) {
+export function transformSync(_input, _options = {}) {
   throw new Error('transformSync is not supported by the in-process esbuild shim')
 }
 
