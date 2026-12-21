@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useForm } from 'react-hook-form'
 import { useMutation } from '@tanstack/react-query'
@@ -35,22 +35,41 @@ const DELIVERY_OPTIONS = [
   },
 ] as const
 
-/** Схема формы оформления заказа (Ф5). */
-const checkoutSchema = z
-  .object({
-    phone: z
-      .string()
-      .trim()
-      .min(1, 'Укажите телефон — по нему курьер или мы свяжемся с вами')
-      .refine((value) => value.replace(/\D/g, '').length >= 10, 'Проверьте номер телефона'),
-    address: z.string().optional(),
-  })
-  .refine((values) => (values.address ?? '').trim().length >= 5, {
-    path: ['address'],
-    message: 'Адрес слишком короткий',
-  })
+/**
+ * Схема формы оформления заказа (Ф5).
+ *
+ * Собирается функцией, а не одной константой: для самовывоза адрес не нужен,
+ * а для доставки обязателен. Раньше здесь был `checkoutSchema.omit({address})`,
+ * и это роняло страницу — Zod запрещает `.omit()` на схеме, к которой уже
+ * применён `.refine()` (такая схема перестаёт быть объектной).
+ *
+ * Поэтому проверка адреса вынесена в `superRefine`, который сам смотрит
+ * на выбранный способ получения. Возвращается всегда схема одного вида,
+ * так что и типы, и резолвер остаются согласованными.
+ */
+function makeCheckoutSchema(isDelivery: boolean) {
+  return z
+    .object({
+      phone: z
+        .string()
+        .trim()
+        .min(1, 'Укажите телефон — по нему курьер или мы свяжемся с вами')
+        .refine((value) => value.replace(/\D/g, '').length >= 10, 'Проверьте номер телефона'),
+      address: z.string().optional(),
+    })
+    .superRefine((values, ctx) => {
+      if (!isDelivery) return
+      if ((values.address ?? '').trim().length < 5) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['address'],
+          message: 'Адрес слишком короткий',
+        })
+      }
+    })
+}
 
-type CheckoutFormValues = z.input<typeof checkoutSchema>
+type CheckoutFormValues = z.input<ReturnType<typeof makeCheckoutSchema>>
 
 /** Поля бэкенда, которые показываем прямо под соответствующим полем формы. */
 const API_FIELDS = ['phone', 'address'] as const
@@ -70,8 +89,9 @@ export default function CheckoutPage() {
   const isDelivery = deliveryType === 'delivery'
   const totalLabel = formatPrice(total)
 
-  // Если выбран самовывоз, поле адреса не участвует в проверке схемы.
-  const schema = isDelivery ? checkoutSchema : checkoutSchema.omit({ address: true })
+  // Схема пересобирается при смене способа получения: для самовывоза
+  // адрес не проверяется, для доставки — обязателен.
+  const schema = useMemo(() => makeCheckoutSchema(isDelivery), [isDelivery])
 
   const { register, handleSubmit, setError, formState } = useForm<CheckoutFormValues>({
     resolver: zodResolver(schema),
