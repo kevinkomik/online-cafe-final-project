@@ -28,10 +28,19 @@ function patchedRealpathNative(target, ...rest) {
 patchedRealpathNative.native = patchedRealpathNative
 fs.realpathSync.native = patchedRealpathNative
 
-register('./esbuild-loader.mjs', import.meta.url)
+// Заглушка esbuild нужна только там, где нельзя запускать дочерние процессы
+// (ограниченная среда разработки). В CI и в обычном окружении esbuild работает
+// сам, поэтому сборка идёт штатным путём: USE_REAL_ESBUILD=1.
+const useRealEsbuild = process.env.USE_REAL_ESBUILD === '1'
+
+if (!useRealEsbuild) {
+  register('./esbuild-loader.mjs', import.meta.url)
+}
 
 const { build } = await import('vite')
-const { default: config } = await import('../vite.config.js')
+// Node 22.18+/23.6+ исполняет .ts напрямую (type stripping), поэтому конфиг
+// импортируется как есть — без промежуточной транспиляции.
+const { default: config } = await import('../vite.config.ts')
 
 try {
   await build({ ...config, configFile: false })

@@ -6,6 +6,7 @@
 Проверяет полный бизнес-цикл: регистрация → меню → заказ → статусы →
 отзыв с модерацией → статистика → права доступа.
 """
+
 import json
 import os
 import random
@@ -67,23 +68,34 @@ def main():
 
     first = dishes[0]
     check("у блюда есть цена и категория", "price" in first and "category_name" in first)
-    check("фильтр min_price", all(
-        float(d["price"]) >= 500 for d in call("GET", "/api/dishes/?min_price=500")[1]
-    ))
+    check(
+        "фильтр min_price",
+        all(float(d["price"]) >= 500 for d in call("GET", "/api/dishes/?min_price=500")[1]),
+    )
     status, found = call("GET", "/api/dishes/?search=а")
-    check("поиск по названию/описанию возвращает результаты",
-          status == 200 and isinstance(found, list) and len(found) > 0, status)
+    check(
+        "поиск по названию/описанию возвращает результаты",
+        status == 200 and isinstance(found, list) and len(found) > 0,
+        status,
+    )
     cat_id = categories[0]["id"]
-    check("фильтр по категории", all(
-        d["category"] == cat_id for d in call("GET", f"/api/dishes/?category={cat_id}")[1]
-    ))
+    check(
+        "фильтр по категории",
+        all(d["category"] == cat_id for d in call("GET", f"/api/dishes/?category={cat_id}")[1]),
+    )
 
     print("\n2. Регистрация и JWT")
     email = f"smoke{random.randint(10000, 99999)}@test.ru"
-    status, reg = call("POST", "/api/auth/register/", {
-        "email": email, "password": "strongpass123",
-        "full_name": "Смоук Тестов", "phone": "+7 999 111-22-33",
-    })
+    status, reg = call(
+        "POST",
+        "/api/auth/register/",
+        {
+            "email": email,
+            "password": "strongpass123",
+            "full_name": "Смоук Тестов",
+            "phone": "+7 999 111-22-33",
+        },
+    )
     check("POST /api/auth/register/ → 201", status == 201, (status, reg))
     token = (reg or {}).get("access")
     check("регистрация вернула access", bool(token))
@@ -113,28 +125,47 @@ def main():
     status, order = call("POST", "/api/orders/", payload, token=token)
     check("POST /api/orders/ → 201", status == 201, (status, order))
     order = order or {}
-    expected = float(dish_a["price"]) * 2 + float(dish_b["price"]) + float(order.get("delivery_price", 0))
-    check("total_price посчитан на сервере", abs(float(order.get("total_price", 0)) - expected) < 0.01,
-          order.get("total_price"))
+    expected = (
+        float(dish_a["price"]) * 2 + float(dish_b["price"]) + float(order.get("delivery_price", 0))
+    )
+    check(
+        "total_price посчитан на сервере",
+        abs(float(order.get("total_price", 0)) - expected) < 0.01,
+        order.get("total_price"),
+    )
     check("статус нового заказа = new", order.get("status") == "new")
     check("can_cancel = true", order.get("can_cancel") is True)
 
-    status, bad = call("POST", "/api/orders/", {
-        "delivery_type": "delivery", "phone": "+7 999 111-22-33", "items": payload["items"],
-    }, token=token)
+    status, bad = call(
+        "POST",
+        "/api/orders/",
+        {
+            "delivery_type": "delivery",
+            "phone": "+7 999 111-22-33",
+            "items": payload["items"],
+        },
+        token=token,
+    )
     check("доставка без адреса → 400", status == 400, status)
 
     status, my = call("GET", "/api/orders/my/", token=token)
-    check("GET /api/orders/my/ → 200 и заказ в списке",
-          status == 200 and any(o["id"] == order["id"] for o in my))
+    check(
+        "GET /api/orders/my/ → 200 и заказ в списке",
+        status == 200 and any(o["id"] == order["id"] for o in my),
+    )
 
     status, detail = call("GET", f"/api/orders/{order['id']}/", token=token)
     check("GET /api/orders/{id}/ → 200", status == 200, status)
 
     print("\n4. Админ: статусы")
-    status, admin_login = call("POST", "/api/auth/login/", {
-        "email": "admin@cafe.ru", "password": "admin12345",
-    })
+    status, admin_login = call(
+        "POST",
+        "/api/auth/login/",
+        {
+            "email": "admin@cafe.ru",
+            "password": "admin12345",
+        },
+    )
     admin_token = (admin_login or {}).get("access")
     check("вход администратора", status == 200 and bool(admin_token), status)
 
@@ -148,47 +179,76 @@ def main():
     check("GET /api/admin/orders/?status=new → 200", status == 200, status)
     check("фильтр по статусу работает", all(o["status"] == "new" for o in admin_orders))
 
-    status, invalid = call("PATCH", f"/api/admin/orders/{order['id']}/status/",
-                           {"status": "completed"}, token=admin_token)
+    status, invalid = call(
+        "PATCH",
+        f"/api/admin/orders/{order['id']}/status/",
+        {"status": "completed"},
+        token=admin_token,
+    )
     check("недопустимый переход new → completed → 400", status == 400, status)
 
     for nxt in ("accepted", "cooking", "ready", "completed"):
-        status, patched = call("PATCH", f"/api/admin/orders/{order['id']}/status/",
-                               {"status": nxt}, token=admin_token)
+        status, patched = call(
+            "PATCH", f"/api/admin/orders/{order['id']}/status/", {"status": nxt}, token=admin_token
+        )
         check(f"переход → {nxt}", status == 200 and patched.get("status") == nxt, status)
 
     status, _ = call("POST", f"/api/orders/{order['id']}/cancel/", token=token)
     check("отмена завершённого заказа → 400", status == 400, status)
 
     print("\n5. Отзывы и модерация")
-    status, review = call("POST", "/api/reviews/", {
-        "order_id": order["id"], "dish_id": dish_a["id"],
-        "rating": 5, "text": "Смоук-тест: очень вкусно!",
-    }, token=token)
+    status, review = call(
+        "POST",
+        "/api/reviews/",
+        {
+            "order_id": order["id"],
+            "dish_id": dish_a["id"],
+            "rating": 5,
+            "text": "Смоук-тест: очень вкусно!",
+        },
+        token=token,
+    )
     check("POST /api/reviews/ → 201", status == 201, (status, review))
     review = review or {}
     check("отзыв создан неодобренным", review.get("is_approved") is False)
 
-    status, dup = call("POST", "/api/reviews/", {
-        "order_id": order["id"], "dish_id": dish_a["id"],
-        "rating": 4, "text": "Повторный отзыв",
-    }, token=token)
+    status, dup = call(
+        "POST",
+        "/api/reviews/",
+        {
+            "order_id": order["id"],
+            "dish_id": dish_a["id"],
+            "rating": 4,
+            "text": "Повторный отзыв",
+        },
+        token=token,
+    )
     check("повторный отзыв на блюдо → 400", status == 400, status)
 
     status, public_reviews = call("GET", f"/api/dishes/{dish_a['id']}/reviews/")
-    check("неодобренный отзыв не виден публично",
-          all(r["id"] != review.get("id") for r in (public_reviews or [])))
+    check(
+        "неодобренный отзыв не виден публично",
+        all(r["id"] != review.get("id") for r in (public_reviews or [])),
+    )
 
-    status, approved = call("PATCH", f"/api/admin/reviews/{review['id']}/approve/",
-                            {"is_approved": True}, token=admin_token)
+    status, approved = call(
+        "PATCH",
+        f"/api/admin/reviews/{review['id']}/approve/",
+        {"is_approved": True},
+        token=admin_token,
+    )
     check("PATCH approve → 200", status == 200 and approved.get("is_approved") is True, status)
 
     status, public_reviews = call("GET", f"/api/dishes/{dish_a['id']}/reviews/")
-    check("одобренный отзыв виден публично",
-          any(r["id"] == review.get("id") for r in (public_reviews or [])))
+    check(
+        "одобренный отзыв виден публично",
+        any(r["id"] == review.get("id") for r in (public_reviews or [])),
+    )
 
     print("\n6. Статистика")
-    status, stats = call("GET", "/api/admin/stats/?from=2020-01-01&to=2030-01-01", token=admin_token)
+    status, stats = call(
+        "GET", "/api/admin/stats/?from=2020-01-01&to=2030-01-01", token=admin_token
+    )
     check("GET /api/admin/stats/ → 200", status == 200, status)
     check("есть orders_by_day", isinstance((stats or {}).get("orders_by_day"), list))
     check("есть revenue_by_day", isinstance((stats or {}).get("revenue_by_day"), list))

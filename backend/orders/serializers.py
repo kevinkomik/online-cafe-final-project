@@ -18,7 +18,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
         model = OrderItem
         fields = ("id", "dish", "dish_name", "dish_image", "quantity", "price_at_order", "sum")
 
-    def get_dish_image(self, obj):
+    def get_dish_image(self, obj) -> str | None:
         if not obj.dish.image:
             return None
         # Относительный URL — не зависит от хоста, с которого открыт сайт
@@ -27,7 +27,9 @@ class OrderItemSerializer(serializers.ModelSerializer):
 
 class OrderSerializer(serializers.ModelSerializer):
     status_display = serializers.CharField(source="get_status_display", read_only=True)
-    delivery_type_display = serializers.CharField(source="get_delivery_type_display", read_only=True)
+    delivery_type_display = serializers.CharField(
+        source="get_delivery_type_display", read_only=True
+    )
     items = OrderItemSerializer(many=True, read_only=True)
     items_price = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     can_cancel = serializers.BooleanField(read_only=True)
@@ -38,13 +40,25 @@ class OrderSerializer(serializers.ModelSerializer):
     class Meta:
         model = Order
         fields = (
-            "id", "status", "status_display", "delivery_type", "delivery_type_display",
-            "address", "phone", "total_price", "delivery_price", "items_price",
-            "can_cancel", "allowed_next_statuses", "created_at", "items",
-            "user_email", "user_name",
+            "id",
+            "status",
+            "status_display",
+            "delivery_type",
+            "delivery_type_display",
+            "address",
+            "phone",
+            "total_price",
+            "delivery_price",
+            "items_price",
+            "can_cancel",
+            "allowed_next_statuses",
+            "created_at",
+            "items",
+            "user_email",
+            "user_name",
         )
 
-    def get_allowed_next_statuses(self, obj):
+    def get_allowed_next_statuses(self, obj) -> list[str]:
         return obj.allowed_next_statuses()
 
 
@@ -66,7 +80,10 @@ class OrderCreateSerializer(serializers.Serializer):
         return value.strip()
 
     def validate(self, attrs):
-        if attrs["delivery_type"] == Order.DeliveryType.DELIVERY and not attrs.get("address", "").strip():
+        if (
+            attrs["delivery_type"] == Order.DeliveryType.DELIVERY
+            and not attrs.get("address", "").strip()
+        ):
             raise serializers.ValidationError({"address": "Для доставки укажите адрес."})
         if not attrs.get("items"):
             raise serializers.ValidationError({"items": "Корзина пуста."})

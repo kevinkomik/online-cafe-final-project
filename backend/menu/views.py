@@ -7,12 +7,9 @@ from .serializers import CategorySerializer, DishSerializer
 
 
 def dish_queryset():
-    return (
-        Dish.objects.select_related("category")
-        .annotate(
-            rating=Avg("reviews__rating", filter=Q(reviews__is_approved=True)),
-            reviews_count=Count("reviews", filter=Q(reviews__is_approved=True)),
-        )
+    return Dish.objects.select_related("category").annotate(
+        rating=Avg("reviews__rating", filter=Q(reviews__is_approved=True)),
+        reviews_count=Count("reviews", filter=Q(reviews__is_approved=True)),
     )
 
 

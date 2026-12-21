@@ -8,11 +8,11 @@
 временный ``MEDIA_ROOT``, поэтому каталог ``backend/media/`` репозитория
 (настоящие фотографии блюд) не изменяется.
 """
+
 from __future__ import annotations
 
 import io
 import json
-import os
 import random
 import shutil
 import ssl
@@ -27,6 +27,8 @@ from PIL import Image, ImageFont
 
 from menu.management.commands.fetch_dish_photos import (
     MIN_BYTES,
+)
+from menu.management.commands.fetch_dish_photos import (
     Command as FetchPhotosCommand,
 )
 from menu.management.commands.refetch_photos import Command as RefetchPhotosCommand
@@ -51,10 +53,12 @@ def photo_bytes(seed: int = 1, width: int = 800, height: int = 600) -> bytes:
         rnd = random.Random(seed)
         block = 5
         small = Image.new("RGB", (width // block, height // block))
-        small.putdata([
-            (rnd.randrange(256), rnd.randrange(256), rnd.randrange(256))
-            for _ in range(small.width * small.height)
-        ])
+        small.putdata(
+            [
+                (rnd.randrange(256), rnd.randrange(256), rnd.randrange(256))
+                for _ in range(small.width * small.height)
+            ]
+        )
         image = small.resize((width, height), Image.NEAREST)
         buffer = io.BytesIO()
         image.save(buffer, format="JPEG", quality=95)
@@ -71,37 +75,40 @@ class FakeHTTPResponse:
     def read(self) -> bytes:
         return self.payload
 
-    def __enter__(self) -> "FakeHTTPResponse":
+    def __enter__(self) -> FakeHTTPResponse:
         return self
 
     def __exit__(self, *exc_info) -> bool:
         return False
 
 
-def wikimedia_payload(title: str = "File:Caffe latte art.jpg",
-                      width: int = 1600, height: int = 1200) -> dict:
+def wikimedia_payload(
+    title: str = "File:Caffe latte art.jpg", width: int = 1600, height: int = 1200
+) -> dict:
     """Ответ API Wikimedia Commons с одним подходящим файлом."""
     return {
         "query": {
             "pages": {
                 "1": {
                     "title": title,
-                    "imageinfo": [{
-                        "mime": "image/jpeg",
-                        "width": width,
-                        "height": height,
-                        "thumburl": (
-                            "https://upload.wikimedia.org/wikipedia/commons/thumb/"
-                            "a/ab/Caffe_latte_art.jpg/1280px-Caffe_latte_art.jpg"
-                        ),
-                        "descriptionurl": (
-                            "https://commons.wikimedia.org/wiki/File:Caffe_latte_art.jpg"
-                        ),
-                        "extmetadata": {
-                            "Artist": {"value": "<a href='#'>John Doe</a>"},
-                            "LicenseShortName": {"value": "CC BY-SA 4.0"},
-                        },
-                    }],
+                    "imageinfo": [
+                        {
+                            "mime": "image/jpeg",
+                            "width": width,
+                            "height": height,
+                            "thumburl": (
+                                "https://upload.wikimedia.org/wikipedia/commons/thumb/"
+                                "a/ab/Caffe_latte_art.jpg/1280px-Caffe_latte_art.jpg"
+                            ),
+                            "descriptionurl": (
+                                "https://commons.wikimedia.org/wiki/File:Caffe_latte_art.jpg"
+                            ),
+                            "extmetadata": {
+                                "Artist": {"value": "<a href='#'>John Doe</a>"},
+                                "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                            },
+                        }
+                    ],
                 }
             }
         }
@@ -191,9 +198,7 @@ class TempMediaMixin:
 
     @staticmethod
     def make_dish(category: Category, name: str = "Латте", price: str = "300.00") -> Dish:
-        return Dish.objects.create(
-            category=category, name=name, price=Decimal(price)
-        )
+        return Dish.objects.create(category=category, name=name, price=Decimal(price))
 
 
 class CommandTestCase(TempMediaMixin, TestCase):
@@ -212,9 +217,9 @@ class SeedDemoArgumentsTests(CommandTestCase):
     def test_flags_are_parsed(self):
         parser = SeedDemoCommand().create_parser("manage.py", "seed_demo")
 
-        self.assertFalse(getattr(parser.parse_args([]), "reset"))
-        self.assertTrue(getattr(parser.parse_args(["--reset"]), "reset"))
-        self.assertTrue(getattr(parser.parse_args(["--no-images"]), "no_images"))
+        self.assertFalse(parser.parse_args([]).reset)
+        self.assertTrue(parser.parse_args(["--reset"]).reset)
+        self.assertTrue(parser.parse_args(["--no-images"]).no_images)
 
 
 class SeedDemoTests(CommandTestCase):
@@ -224,9 +229,7 @@ class SeedDemoTests(CommandTestCase):
         from menu.management.commands.seed_demo import CATEGORIES
 
         self.assertEqual(Category.objects.count(), len(CATEGORIES))
-        self.assertEqual(
-            Dish.objects.count(), sum(len(items) for items in CATEGORIES.values())
-        )
+        self.assertEqual(Dish.objects.count(), sum(len(items) for items in CATEGORIES.values()))
         self.assertIn("Блюд: 29", out)
         self.assertIn("Демо-данные готовы.", out)
 
@@ -256,14 +259,20 @@ class SeedDemoTests(CommandTestCase):
 
         self.run_command("seed_demo", "--no-images")
         before = (
-            Category.objects.count(), Dish.objects.count(), User.objects.count(),
-            Order.objects.count(), Review.objects.count(),
+            Category.objects.count(),
+            Dish.objects.count(),
+            User.objects.count(),
+            Order.objects.count(),
+            Review.objects.count(),
         )
 
         out, _ = self.run_command("seed_demo", "--no-images")
         after = (
-            Category.objects.count(), Dish.objects.count(), User.objects.count(),
-            Order.objects.count(), Review.objects.count(),
+            Category.objects.count(),
+            Dish.objects.count(),
+            User.objects.count(),
+            Order.objects.count(),
+            Review.objects.count(),
         )
 
         self.assertEqual(before, after, "повторный запуск не должен плодить дубликаты")
@@ -329,8 +338,9 @@ class SeedDemoHelperTests(CommandTestCase):
         command = SeedDemoCommand()
         photo = photo_bytes(seed=5)
 
-        with mock.patch("urllib.request.urlopen",
-                        side_effect=http_router(wikimedia_payload(), photo)):
+        with mock.patch(
+            "urllib.request.urlopen", side_effect=http_router(wikimedia_payload(), photo)
+        ):
             info = command._fetch_food_photo("latte art", "Латте", "latte")
 
         self.assertIsNotNone(info)
@@ -356,19 +366,30 @@ class SeedDemoHelperTests(CommandTestCase):
     def test_fetch_food_photo_skips_unsuitable_candidates(self):
         """Кадр не того формата, размера или пропорции не берём — доходим до заглушки."""
         command = SeedDemoCommand()
-        payload = {"query": {"pages": {
-            "1": {"title": "File:Logo.svg",
-                  "imageinfo": [{"mime": "image/svg+xml", "width": 1600, "height": 1200}]},
-            "2": {"title": "File:Small.jpg",
-                  "imageinfo": [{"mime": "image/jpeg", "width": 400, "height": 300}]},
-            "3": {"title": "File:Panorama.jpg",
-                  "imageinfo": [{"mime": "image/jpeg", "width": 1600, "height": 600}]},
-            "4": {"title": "File:NoUrl.jpg",
-                  "imageinfo": [{"mime": "image/jpeg", "width": 1600, "height": 1200}]},
-        }}}
+        payload = {
+            "query": {
+                "pages": {
+                    "1": {
+                        "title": "File:Logo.svg",
+                        "imageinfo": [{"mime": "image/svg+xml", "width": 1600, "height": 1200}],
+                    },
+                    "2": {
+                        "title": "File:Small.jpg",
+                        "imageinfo": [{"mime": "image/jpeg", "width": 400, "height": 300}],
+                    },
+                    "3": {
+                        "title": "File:Panorama.jpg",
+                        "imageinfo": [{"mime": "image/jpeg", "width": 1600, "height": 600}],
+                    },
+                    "4": {
+                        "title": "File:NoUrl.jpg",
+                        "imageinfo": [{"mime": "image/jpeg", "width": 1600, "height": 1200}],
+                    },
+                }
+            }
+        }
 
-        with offline_guard(), \
-                mock.patch.object(SeedDemoCommand, "_api", return_value=payload):
+        with offline_guard(), mock.patch.object(SeedDemoCommand, "_api", return_value=payload):
             info = command._fetch_food_photo("logo", "Латте", "latte")
 
         self.assertIn("заглушка", info["credit"])
@@ -395,10 +416,22 @@ class FetchPhotosArgumentsTests(CommandTestCase):
     def test_all_flags_are_parsed(self):
         parser = FetchPhotosCommand().create_parser("manage.py", "fetch_dish_photos")
 
-        options = vars(parser.parse_args([
-            "--all", "--offline", "--dry-run", "--no-credits",
-            "--dish", "Латте", "--dish", "Эспрессо", "--timeout", "5",
-        ]))
+        options = vars(
+            parser.parse_args(
+                [
+                    "--all",
+                    "--offline",
+                    "--dry-run",
+                    "--no-credits",
+                    "--dish",
+                    "Латте",
+                    "--dish",
+                    "Эспрессо",
+                    "--timeout",
+                    "5",
+                ]
+            )
+        )
 
         self.assertTrue(options["all"])
         self.assertTrue(options["offline"])
@@ -424,10 +457,17 @@ class FetchPhotosManifestTests(CommandTestCase):
 
     def test_offline_attaches_prepared_file_from_manifest(self):
         self.write_photo("latte.jpg")
-        self.write_manifest({"Латте": {
-            "file": "latte.jpg", "source": "wikimedia", "author": "John Doe",
-            "license": "CC0", "url": "https://example.org/file",
-        }})
+        self.write_manifest(
+            {
+                "Латте": {
+                    "file": "latte.jpg",
+                    "source": "wikimedia",
+                    "author": "John Doe",
+                    "license": "CC0",
+                    "url": "https://example.org/file",
+                }
+            }
+        )
 
         with offline_guard():
             out, _ = self.run_command("fetch_dish_photos", "--offline")
@@ -475,9 +515,7 @@ class FetchPhotosManifestTests(CommandTestCase):
         self.assertIn("нарисована заглушка Pillow", out)
         self.latte.refresh_from_db()
         self.assertTrue(self.latte.image, "файл-заглушка должен быть создан")
-        self.assertIn(
-            "заглушка", self.credits_path.read_text(encoding="utf-8")
-        )
+        self.assertIn("заглушка", self.credits_path.read_text(encoding="utf-8"))
 
     def test_manifest_entry_with_empty_file_name_is_ignored(self):
         self.write_manifest({"Латте": {"file": ""}})
@@ -489,9 +527,7 @@ class FetchPhotosManifestTests(CommandTestCase):
 
     def test_no_credits_keeps_manifest_and_credits_untouched(self):
         with offline_guard():
-            out, _ = self.run_command(
-                "fetch_dish_photos", "--offline", "--no-credits"
-            )
+            out, _ = self.run_command("fetch_dish_photos", "--offline", "--no-credits")
 
         self.assertNotIn("CREDITS.md обновлён", out)
         self.assertFalse(self.credits_path.exists())
@@ -559,9 +595,7 @@ class FetchPhotosSelectionTests(CommandTestCase):
 
     def test_dish_option_processes_only_the_named_dish(self):
         with offline_guard():
-            out, _ = self.run_command(
-                "fetch_dish_photos", "--offline", "--dish", "Эспрессо"
-            )
+            out, _ = self.run_command("fetch_dish_photos", "--offline", "--dish", "Эспрессо")
 
         self.espresso.refresh_from_db()
         self.latte.refresh_from_db()
@@ -573,8 +607,12 @@ class FetchPhotosSelectionTests(CommandTestCase):
     def test_dish_option_can_be_repeated(self):
         with offline_guard():
             out, _ = self.run_command(
-                "fetch_dish_photos", "--offline",
-                "--dish", "Эспрессо", "--dish", "Латте",
+                "fetch_dish_photos",
+                "--offline",
+                "--dish",
+                "Эспрессо",
+                "--dish",
+                "Латте",
             )
 
         self.espresso.refresh_from_db()
@@ -589,9 +627,7 @@ class FetchPhotosSelectionTests(CommandTestCase):
         self.latte.save(update_fields=["image"])
 
         with offline_guard():
-            out, _ = self.run_command(
-                "fetch_dish_photos", "--offline", "--dish", "Латте"
-            )
+            out, _ = self.run_command("fetch_dish_photos", "--offline", "--dish", "Латте")
 
         self.assertIn("• Латте", out)
         self.assertIn("заглушек Pillow: 1", out)
@@ -694,8 +730,7 @@ class FetchPhotosDownloadTests(CommandTestCase):
         payload = wikimedia_payload()
         photo = photo_bytes(seed=11)
 
-        with mock.patch("urllib.request.urlopen",
-                        side_effect=http_router(payload, photo)):
+        with mock.patch("urllib.request.urlopen", side_effect=http_router(payload, photo)):
             out, _ = self.run_command("fetch_dish_photos")
 
         self.assertIn("скачано: File:Caffe latte art.jpg", out)
@@ -718,9 +753,10 @@ class FetchPhotosDownloadTests(CommandTestCase):
     def test_download_without_matches_uses_placeholder(self):
         payload = {"query": {"pages": {}}}
 
-        with mock.patch("urllib.request.urlopen",
-                        side_effect=http_router(payload, b"")), \
-                mock.patch("menu.management.commands.fetch_dish_photos.time.sleep"):
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=http_router(payload, b"")),
+            mock.patch("menu.management.commands.fetch_dish_photos.time.sleep"),
+        ):
             out, err = self.run_command("fetch_dish_photos")
 
         self.assertIn("фото не найдено для «Латте»", err)
@@ -728,9 +764,10 @@ class FetchPhotosDownloadTests(CommandTestCase):
         self.assertIn("скачано: 0", out)
 
     def test_search_errors_are_reported_and_do_not_break_the_command(self):
-        with mock.patch("urllib.request.urlopen",
-                        side_effect=OSError("нет сети")), \
-                mock.patch("menu.management.commands.fetch_dish_photos.time.sleep"):
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=OSError("нет сети")),
+            mock.patch("menu.management.commands.fetch_dish_photos.time.sleep"),
+        ):
             out, err = self.run_command("fetch_dish_photos")
 
         self.assertIn("не удался", err)
@@ -738,20 +775,33 @@ class FetchPhotosDownloadTests(CommandTestCase):
         self.assertIn("ошибок: 0", out)
 
     def test_unsuitable_candidates_are_skipped(self):
-        payload = {"query": {"pages": {
-            "1": {"title": "File:Icon.svg",
-                  "imageinfo": [{"mime": "image/svg+xml", "width": 1600, "height": 1200}]},
-            "2": {"title": "File:Small.jpg",
-                  "imageinfo": [{"mime": "image/jpeg", "width": 400, "height": 300}]},
-            "3": {"title": "File:Wide.jpg",
-                  "imageinfo": [{"mime": "image/jpeg", "width": 2000, "height": 400}]},
-            "4": {"title": "File:Logo of cafe.jpg",
-                  "imageinfo": [{"mime": "image/jpeg", "width": 1600, "height": 1200}]},
-        }}}
+        payload = {
+            "query": {
+                "pages": {
+                    "1": {
+                        "title": "File:Icon.svg",
+                        "imageinfo": [{"mime": "image/svg+xml", "width": 1600, "height": 1200}],
+                    },
+                    "2": {
+                        "title": "File:Small.jpg",
+                        "imageinfo": [{"mime": "image/jpeg", "width": 400, "height": 300}],
+                    },
+                    "3": {
+                        "title": "File:Wide.jpg",
+                        "imageinfo": [{"mime": "image/jpeg", "width": 2000, "height": 400}],
+                    },
+                    "4": {
+                        "title": "File:Logo of cafe.jpg",
+                        "imageinfo": [{"mime": "image/jpeg", "width": 1600, "height": 1200}],
+                    },
+                }
+            }
+        }
 
-        with mock.patch("urllib.request.urlopen",
-                        side_effect=http_router(payload, photo_bytes())), \
-                mock.patch("menu.management.commands.fetch_dish_photos.time.sleep"):
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=http_router(payload, photo_bytes())),
+            mock.patch("menu.management.commands.fetch_dish_photos.time.sleep"),
+        ):
             out, err = self.run_command("fetch_dish_photos")
 
         self.assertIn("фото не найдено для «Латте»", err)
@@ -760,9 +810,10 @@ class FetchPhotosDownloadTests(CommandTestCase):
     def test_too_small_downloaded_file_is_skipped(self):
         payload = wikimedia_payload()
 
-        with mock.patch("urllib.request.urlopen",
-                        side_effect=http_router(payload, b"x" * 100)), \
-                mock.patch("menu.management.commands.fetch_dish_photos.time.sleep"):
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=http_router(payload, b"x" * 100)),
+            mock.patch("menu.management.commands.fetch_dish_photos.time.sleep"),
+        ):
             out, err = self.run_command("fetch_dish_photos")
 
         self.assertIn("фото не найдено для «Латте»", err)
@@ -779,8 +830,10 @@ class FetchPhotosDownloadTests(CommandTestCase):
                 return FakeHTTPResponse(b"")
             raise OSError("обрыв соединения")
 
-        with mock.patch("urllib.request.urlopen", side_effect=_urlopen), \
-                mock.patch("menu.management.commands.fetch_dish_photos.time.sleep"):
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=_urlopen),
+            mock.patch("menu.management.commands.fetch_dish_photos.time.sleep"),
+        ):
             out, err = self.run_command("fetch_dish_photos")
 
         self.assertIn("обрыв соединения", err)
@@ -790,8 +843,9 @@ class FetchPhotosDownloadTests(CommandTestCase):
         """С --offline сеть не нужна даже когда манифеста нет."""
         payload = wikimedia_payload()
 
-        with mock.patch("urllib.request.urlopen",
-                        side_effect=http_router(payload, photo_bytes(seed=13))):
+        with mock.patch(
+            "urllib.request.urlopen", side_effect=http_router(payload, photo_bytes(seed=13))
+        ):
             out, _ = self.run_command("fetch_dish_photos", "--offline")
 
         self.assertIn("скачано: 0", out)
@@ -837,21 +891,26 @@ class FetchPhotosHelperTests(TempMediaMixin, TestCase):
 
     def test_usable_rejects_bad_candidates(self):
         cases = {
-            "не картинка": {"title": "File:A.svg",
-                            "imageinfo": [{"mime": "image/svg+xml",
-                                           "width": 1600, "height": 1200}]},
-            "слишком узкая": {"title": "File:A.jpg",
-                              "imageinfo": [{"mime": "image/jpeg",
-                                             "width": 400, "height": 300}]},
-            "слишком низкая": {"title": "File:A.jpg",
-                               "imageinfo": [{"mime": "image/jpeg",
-                                              "width": 1600, "height": 300}]},
-            "не та пропорция": {"title": "File:A.jpg",
-                                "imageinfo": [{"mime": "image/jpeg",
-                                               "width": 2000, "height": 500}]},
-            "посторонний заголовок": {"title": "File:Logo of cafe.jpg",
-                                      "imageinfo": [{"mime": "image/jpeg",
-                                                     "width": 1600, "height": 1200}]},
+            "не картинка": {
+                "title": "File:A.svg",
+                "imageinfo": [{"mime": "image/svg+xml", "width": 1600, "height": 1200}],
+            },
+            "слишком узкая": {
+                "title": "File:A.jpg",
+                "imageinfo": [{"mime": "image/jpeg", "width": 400, "height": 300}],
+            },
+            "слишком низкая": {
+                "title": "File:A.jpg",
+                "imageinfo": [{"mime": "image/jpeg", "width": 1600, "height": 300}],
+            },
+            "не та пропорция": {
+                "title": "File:A.jpg",
+                "imageinfo": [{"mime": "image/jpeg", "width": 2000, "height": 500}],
+            },
+            "посторонний заголовок": {
+                "title": "File:Logo of cafe.jpg",
+                "imageinfo": [{"mime": "image/jpeg", "width": 1600, "height": 1200}],
+            },
         }
 
         for label, page in cases.items():
@@ -866,29 +925,25 @@ class FetchPhotosHelperTests(TempMediaMixin, TestCase):
 
         self.assertEqual(
             FetchPhotosCommand._thumb_url(info),
-            "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Foo.jpg/"
-            "1280px-Foo.jpg",
+            "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Foo.jpg/" "1280px-Foo.jpg",
         )
 
     def test_thumb_url_keeps_existing_thumb_path(self):
         info = {
             "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/"
-                        "a/ab/Foo.jpg/500px-Foo.jpg",
+            "a/ab/Foo.jpg/500px-Foo.jpg",
             "width": 1600,
         }
 
         self.assertEqual(
             FetchPhotosCommand._thumb_url(info),
-            "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Foo.jpg/"
-            "1280px-Foo.jpg",
+            "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Foo.jpg/" "1280px-Foo.jpg",
         )
 
     def test_thumb_url_returns_input_when_not_a_commons_url(self):
         info = {"url": "https://example.org/photo.jpg", "width": 2000}
 
-        self.assertEqual(
-            FetchPhotosCommand._thumb_url(info), "https://example.org/photo.jpg"
-        )
+        self.assertEqual(FetchPhotosCommand._thumb_url(info), "https://example.org/photo.jpg")
 
     def test_thumb_url_respects_original_width(self):
         info = {
@@ -911,10 +966,13 @@ class FetchPhotosHelperTests(TempMediaMixin, TestCase):
 
         matching = {
             "title": "File:Caffe latte art.jpg",
-            "imageinfo": [{
-                "width": 1600, "height": 1200,
-                "extmetadata": {"ImageDescription": {"value": "latte art coffee"}},
-            }],
+            "imageinfo": [
+                {
+                    "width": 1600,
+                    "height": 1200,
+                    "extmetadata": {"ImageDescription": {"value": "latte art coffee"}},
+                }
+            ],
         }
         unrelated = {
             "title": "File:Something.jpg",
@@ -927,8 +985,7 @@ class FetchPhotosHelperTests(TempMediaMixin, TestCase):
         )
 
     def test_ssl_context_falls_back_when_certificate_is_rejected(self):
-        with mock.patch("urllib.request.urlopen",
-                        side_effect=ssl.SSLError("bad certificate")):
+        with mock.patch("urllib.request.urlopen", side_effect=ssl.SSLError("bad certificate")):
             context = FetchPhotosCommand._ssl_context()
 
         self.assertFalse(context.check_hostname)
@@ -941,8 +998,7 @@ class FetchPhotosHelperTests(TempMediaMixin, TestCase):
         self.assertTrue(context.check_hostname)
 
     def test_ssl_context_is_returned_on_success(self):
-        with mock.patch("urllib.request.urlopen",
-                        return_value=FakeHTTPResponse(b"")):
+        with mock.patch("urllib.request.urlopen", return_value=FakeHTTPResponse(b"")):
             context = FetchPhotosCommand._ssl_context()
 
         self.assertTrue(context.check_hostname)
@@ -952,22 +1008,27 @@ class FetchPhotosHelperTests(TempMediaMixin, TestCase):
 
     def test_font_skips_broken_font_files(self):
         """Битый файл шрифта не должен ломать генерацию заглушки."""
-        with mock.patch("menu.management.commands.fetch_dish_photos.os.path.exists",
-                        return_value=True), \
-                mock.patch.object(ImageFont, "truetype",
-                                  side_effect=OSError("битый файл шрифта")), \
-                mock.patch.object(ImageFont, "load_default",
-                                  return_value="резервный шрифт"):
+        with (
+            mock.patch(
+                "menu.management.commands.fetch_dish_photos.os.path.exists", return_value=True
+            ),
+            mock.patch.object(ImageFont, "truetype", side_effect=OSError("битый файл шрифта")),
+            mock.patch.object(ImageFont, "load_default", return_value="резервный шрифт"),
+        ):
             font = FetchPhotosCommand()._font(64)
 
         self.assertEqual(font, "резервный шрифт")
 
     def test_font_falls_back_to_bitmap_font_without_size_support(self):
         """Если load_default не принимает размер — берём шрифт по умолчанию."""
-        with mock.patch("menu.management.commands.fetch_dish_photos.os.path.exists",
-                        return_value=False), \
-                mock.patch.object(ImageFont, "load_default",
-                                  side_effect=[TypeError, "bitmap"]) as load_default:
+        with (
+            mock.patch(
+                "menu.management.commands.fetch_dish_photos.os.path.exists", return_value=False
+            ),
+            mock.patch.object(
+                ImageFont, "load_default", side_effect=[TypeError, "bitmap"]
+            ) as load_default,
+        ):
             font = FetchPhotosCommand()._font(64)
 
         self.assertEqual(font, "bitmap")
@@ -1054,8 +1115,9 @@ class RefetchPhotosTests(CommandTestCase):
     def test_dish_without_photo_gets_a_downloaded_file(self):
         payload = wikimedia_payload()
 
-        with mock.patch("urllib.request.urlopen",
-                        side_effect=http_router(payload, photo_bytes(seed=21))):
+        with mock.patch(
+            "urllib.request.urlopen", side_effect=http_router(payload, photo_bytes(seed=21))
+        ):
             out, err = self.run_command("refetch_photos")
 
         self.assertIn("ok (", out)
@@ -1082,8 +1144,9 @@ class RefetchPhotosTests(CommandTestCase):
         self.latte.save(update_fields=["image"])
         payload = wikimedia_payload()
 
-        with mock.patch("urllib.request.urlopen",
-                        side_effect=http_router(payload, photo_bytes(seed=23))):
+        with mock.patch(
+            "urllib.request.urlopen", side_effect=http_router(payload, photo_bytes(seed=23))
+        ):
             out, _ = self.run_command("refetch_photos", "--all")
 
         self.assertIn("Обновлено фото: 1", out)
@@ -1091,17 +1154,20 @@ class RefetchPhotosTests(CommandTestCase):
     def test_missing_match_is_reported(self):
         payload = {"query": {"pages": {}}}
 
-        with mock.patch("urllib.request.urlopen",
-                        side_effect=http_router(payload, b"")), \
-                mock.patch("menu.management.commands.refetch_photos.time.sleep"):
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=http_router(payload, b"")),
+            mock.patch("menu.management.commands.refetch_photos.time.sleep"),
+        ):
             out, err = self.run_command("refetch_photos")
 
         self.assertIn("не найдено для «Латте»", err)
         self.assertIn("Обновлено фото: 0", out)
 
     def test_request_errors_are_reported_and_do_not_crash(self):
-        with mock.patch("urllib.request.urlopen", side_effect=OSError("нет сети")), \
-                mock.patch("menu.management.commands.refetch_photos.time.sleep"):
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=OSError("нет сети")),
+            mock.patch("menu.management.commands.refetch_photos.time.sleep"),
+        ):
             out, err = self.run_command("refetch_photos")
 
         self.assertIn("ошибка запроса", err)
@@ -1110,30 +1176,45 @@ class RefetchPhotosTests(CommandTestCase):
     def test_too_small_downloaded_file_is_rejected(self):
         payload = wikimedia_payload()
 
-        with mock.patch("urllib.request.urlopen",
-                        side_effect=http_router(payload, b"x" * 1000)), \
-                mock.patch("menu.management.commands.refetch_photos.time.sleep"):
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=http_router(payload, b"x" * 1000)),
+            mock.patch("menu.management.commands.refetch_photos.time.sleep"),
+        ):
             out, err = self.run_command("refetch_photos")
 
         self.assertIn("не найдено для «Латте»", err)
         self.assertIn("Обновлено фото: 0", out)
 
     def test_unsuitable_candidates_are_rejected(self):
-        payload = {"query": {"pages": {
-            "1": {"title": "File:A.svg",
-                  "imageinfo": [{"mime": "image/svg+xml", "width": 1600, "height": 1200}]},
-            "2": {"title": "File:B.jpg",
-                  "imageinfo": [{"mime": "image/jpeg", "width": 400, "height": 300}]},
-            "3": {"title": "File:C.jpg",
-                  "imageinfo": [{"mime": "image/jpeg", "width": 2000, "height": 400}]},
-            "4": {"title": "File:D.jpg",
-                  "imageinfo": [{"mime": "image/jpeg", "width": 1600, "height": 1200,
-                                 "thumburl": ""}]},
-        }}}
+        payload = {
+            "query": {
+                "pages": {
+                    "1": {
+                        "title": "File:A.svg",
+                        "imageinfo": [{"mime": "image/svg+xml", "width": 1600, "height": 1200}],
+                    },
+                    "2": {
+                        "title": "File:B.jpg",
+                        "imageinfo": [{"mime": "image/jpeg", "width": 400, "height": 300}],
+                    },
+                    "3": {
+                        "title": "File:C.jpg",
+                        "imageinfo": [{"mime": "image/jpeg", "width": 2000, "height": 400}],
+                    },
+                    "4": {
+                        "title": "File:D.jpg",
+                        "imageinfo": [
+                            {"mime": "image/jpeg", "width": 1600, "height": 1200, "thumburl": ""}
+                        ],
+                    },
+                }
+            }
+        }
 
-        with mock.patch("urllib.request.urlopen",
-                        side_effect=http_router(payload, b"")), \
-                mock.patch("menu.management.commands.refetch_photos.time.sleep"):
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=http_router(payload, b"")),
+            mock.patch("menu.management.commands.refetch_photos.time.sleep"),
+        ):
             out, err = self.run_command("refetch_photos")
 
         self.assertIn("не найдено для «Латте»", err)
@@ -1151,8 +1232,10 @@ class RefetchPhotosTests(CommandTestCase):
                 return FakeHTTPResponse(json.dumps(payload).encode("utf-8"))
             return FakeHTTPResponse(b"")
 
-        with mock.patch("urllib.request.urlopen", side_effect=_urlopen), \
-                mock.patch("menu.management.commands.refetch_photos.time.sleep"):
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=_urlopen),
+            mock.patch("menu.management.commands.refetch_photos.time.sleep"),
+        ):
             self.run_command("refetch_photos")
 
         from urllib.parse import unquote_plus
@@ -1172,8 +1255,10 @@ class RefetchPhotosTests(CommandTestCase):
                 return FakeHTTPResponse(b"")
             return FakeHTTPResponse(b"not an image at all" * 2000)
 
-        with mock.patch("urllib.request.urlopen", side_effect=_urlopen), \
-                mock.patch("menu.management.commands.refetch_photos.time.sleep"):
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=_urlopen),
+            mock.patch("menu.management.commands.refetch_photos.time.sleep"),
+        ):
             info = command._fetch(self.latte)
 
         self.assertIsNone(info)

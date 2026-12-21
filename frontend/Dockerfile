@@ -16,6 +16,12 @@ CMD ["pnpm", "dev"]
 
 # Сборка React — в итоговый образ Node не попадает
 FROM node AS build
+# Заглушка esbuild (frontend/scripts/esbuild-shim.mjs) нужна только в среде,
+# где нельзя запускать дочерние процессы. В CI и при обычной сборке проблемы
+# нет, поэтому передаём USE_REAL_ESBUILD=1 и собираем штатным esbuild —
+# так проверяется именно тот путь сборки, что и на стенде.
+ARG USE_REAL_ESBUILD=0
+ENV USE_REAL_ESBUILD=$USE_REAL_ESBUILD
 # Сначала манифесты: слой с зависимостями кешируется отдельно от исходников
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile

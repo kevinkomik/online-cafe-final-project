@@ -11,11 +11,18 @@ class ReviewSerializer(serializers.ModelSerializer):
     class Meta:
         model = Review
         fields = (
-            "id", "user_name", "dish", "dish_name", "order_id", "rating", "text",
-            "is_approved", "created_at",
+            "id",
+            "user_name",
+            "dish",
+            "dish_name",
+            "order_id",
+            "rating",
+            "text",
+            "is_approved",
+            "created_at",
         )
 
-    def get_user_name(self, obj):
+    def get_user_name(self, obj) -> str:
         name = obj.user.full_name or obj.user.email
         parts = name.split()
         if len(parts) >= 2:
@@ -36,7 +43,7 @@ class ReviewCreateSerializer(serializers.Serializer):
         try:
             order = Order.objects.get(pk=attrs["order_id"], user=user)
         except Order.DoesNotExist:
-            raise serializers.ValidationError({"order_id": "Заказ не найден."})
+            raise serializers.ValidationError({"order_id": "Заказ не найден."}) from None
 
         if order.status != Order.Status.COMPLETED:
             raise serializers.ValidationError(

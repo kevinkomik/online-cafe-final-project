@@ -52,7 +52,7 @@ const { createServer } = await import('vite')
 
 let server
 if (sandboxed) {
-  const { default: config } = await import('../vite.config.js')
+  const { default: config } = await import('../vite.config.ts')
   server = await createServer({
     ...config,
     configFile: false,

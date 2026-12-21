@@ -1,4 +1,5 @@
 """Тесты прав доступа: 401 для анонима, 403 для клиента на админских адресах."""
+
 from django.contrib.auth import get_user_model
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -35,15 +36,19 @@ class AnonymousAccessTests(APITestCase):
             with self.subTest(url=url):
                 response = self.client.get(url)
                 self.assertEqual(
-                    response.status_code, status.HTTP_401_UNAUTHORIZED,
+                    response.status_code,
+                    status.HTTP_401_UNAUTHORIZED,
                     f"{url} должен требовать вход, получено {response.status_code}",
                 )
 
     def test_anonymous_cannot_create_order(self):
         response = self.client.post(
             "/api/orders/",
-            {"delivery_type": "pickup", "phone": "+79990001122",
-             "items": [{"dish_id": 1, "quantity": 1}]},
+            {
+                "delivery_type": "pickup",
+                "phone": "+79990001122",
+                "items": [{"dish_id": 1, "quantity": 1}],
+            },
             format="json",
         )
 
@@ -63,8 +68,12 @@ class AnonymousAccessTests(APITestCase):
         category = make_category(name="Публичная")
         dish = make_dish(category=category, name="Публичное блюдо")
 
-        for url in ["/api/categories/", "/api/dishes/", f"/api/dishes/{dish.id}/",
-                    f"/api/dishes/{dish.id}/reviews/"]:
+        for url in [
+            "/api/categories/",
+            "/api/dishes/",
+            f"/api/dishes/{dish.id}/",
+            f"/api/dishes/{dish.id}/reviews/",
+        ]:
             with self.subTest(url=url):
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
@@ -80,7 +89,8 @@ class AdminOnlyAccessTests(APITestCase):
             with self.subTest(url=url):
                 response = self.client.get(url, **bearer(self.user))
                 self.assertEqual(
-                    response.status_code, status.HTTP_403_FORBIDDEN,
+                    response.status_code,
+                    status.HTTP_403_FORBIDDEN,
                     f"{url} должен быть закрыт для клиента, получено {response.status_code}",
                 )
 
@@ -95,7 +105,8 @@ class AdminOnlyAccessTests(APITestCase):
             with self.subTest(url=url):
                 response = self.client.get(url, **bearer(self.admin))
                 self.assertEqual(
-                    response.status_code, status.HTTP_200_OK,
+                    response.status_code,
+                    status.HTTP_200_OK,
                     f"{url} должен быть доступен админу, получено "
                     f"{response.status_code}: {response.data}",
                 )
@@ -105,7 +116,9 @@ class AdminOnlyAccessTests(APITestCase):
         category = make_category(name="Существующая")
 
         response = self.client.post(
-            "/api/admin/categories/", {"name": "Новая"}, format="json",
+            "/api/admin/categories/",
+            {"name": "Новая"},
+            format="json",
             **bearer(self.user),
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
@@ -113,7 +126,8 @@ class AdminOnlyAccessTests(APITestCase):
         response = self.client.post(
             "/api/admin/dishes/",
             {"name": "Хакнутое блюдо", "price": "1.00", "category": category.id},
-            format="json", **bearer(self.user),
+            format="json",
+            **bearer(self.user),
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 

@@ -4,14 +4,18 @@ from django.db import models
 
 class Review(models.Model):
     user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, verbose_name="Пользователь", on_delete=models.CASCADE,
+        settings.AUTH_USER_MODEL,
+        verbose_name="Пользователь",
+        on_delete=models.CASCADE,
         related_name="reviews",
     )
     dish = models.ForeignKey(
         "menu.Dish", verbose_name="Блюдо", on_delete=models.CASCADE, related_name="reviews"
     )
     order = models.ForeignKey(
-        "orders.Order", verbose_name="Заказ", on_delete=models.CASCADE,
+        "orders.Order",
+        verbose_name="Заказ",
+        on_delete=models.CASCADE,
         related_name="reviews",
     )
     rating = models.PositiveSmallIntegerField("Оценка", choices=[(i, str(i)) for i in range(1, 6)])

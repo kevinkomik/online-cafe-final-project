@@ -4,7 +4,7 @@
 # Свои значения можно задать в корневом .env (docker compose читает его сам,
 # файл в .gitignore и в .dockerignore, поэтому в образ и в git он не попадает).
 
-name: cafe-online
+name: cafe-platform
 
 services:
   db:

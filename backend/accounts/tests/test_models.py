@@ -1,4 +1,5 @@
 """Тесты модели пользователя и её менеджера: email-логин, роли, суперпользователь."""
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
@@ -14,8 +15,10 @@ class UserManagerTests(TestCase):
 
     def test_create_user_fills_defaults(self):
         user = User.objects.create_user(
-            email="client@test.ru", password=PASSWORD,
-            full_name="Иван Петров", phone="+79990001122",
+            email="client@test.ru",
+            password=PASSWORD,
+            full_name="Иван Петров",
+            phone="+79990001122",
         )
 
         self.assertEqual(user.role, User.Role.CLIENT)
@@ -46,9 +49,7 @@ class UserManagerTests(TestCase):
 
     def test_create_superuser_rejects_is_staff_false(self):
         with self.assertRaisesMessage(ValueError, "is_staff=True"):
-            User.objects.create_superuser(
-                email="root@test.ru", password=PASSWORD, is_staff=False
-            )
+            User.objects.create_superuser(email="root@test.ru", password=PASSWORD, is_staff=False)
 
     def test_create_superuser_rejects_is_superuser_false(self):
         with self.assertRaisesMessage(ValueError, "is_superuser=True"):
@@ -78,9 +79,7 @@ class UserModelTests(TestCase):
         self.assertTrue(user.is_admin_role)
 
     def test_admin_role_flag_is_true_for_superuser_without_role(self):
-        user = User.objects.create_user(
-            email="root@test.ru", password=PASSWORD, is_superuser=True
-        )
+        user = User.objects.create_user(email="root@test.ru", password=PASSWORD, is_superuser=True)
 
         self.assertEqual(user.role, User.Role.CLIENT)
         self.assertTrue(user.is_admin_role)

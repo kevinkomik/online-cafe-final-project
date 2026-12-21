@@ -1,4 +1,5 @@
 """Тесты отзывов: правила создания и влияние на рейтинг блюда."""
+
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -68,9 +69,7 @@ class ReviewCreationTests(ReviewApiTestCase):
         self.assertEqual(response.data["user_name"], "Иван П.")
 
     def test_review_requires_completed_order(self):
-        pending = make_order(
-            user=self.user, items=[(self.latte, 1)], status=Order.Status.NEW
-        )
+        pending = make_order(user=self.user, items=[(self.latte, 1)], status=Order.Status.NEW)
 
         response = self.post_review(order_id=pending.id)
 
@@ -106,9 +105,7 @@ class ReviewCreationTests(ReviewApiTestCase):
     def test_same_dish_from_another_order_is_allowed(self):
         """Уникальность — по тройке (пользователь, блюдо, заказ)."""
         self.post_review()
-        second = make_order(
-            user=self.user, items=[(self.latte, 2)], status=Order.Status.COMPLETED
-        )
+        second = make_order(user=self.user, items=[(self.latte, 2)], status=Order.Status.COMPLETED)
 
         response = self.post_review(order_id=second.id)
 
@@ -160,9 +157,7 @@ class ReviewRatingTests(ReviewApiTestCase):
         self.assertEqual(count, 1)
 
     def test_rating_averages_only_approved_reviews(self):
-        order2 = make_order(
-            user=self.other, items=[(self.latte, 1)], status=Order.Status.COMPLETED
-        )
+        order2 = make_order(user=self.other, items=[(self.latte, 1)], status=Order.Status.COMPLETED)
         make_review(self.user, self.latte, self.order, rating=5, is_approved=True)
         make_review(self.other, self.latte, order2, rating=1, is_approved=False)
 
@@ -172,9 +167,7 @@ class ReviewRatingTests(ReviewApiTestCase):
         self.assertEqual(count, 1)
 
     def test_rating_recalculated_when_review_is_unapproved_again(self):
-        order2 = make_order(
-            user=self.other, items=[(self.latte, 1)], status=Order.Status.COMPLETED
-        )
+        order2 = make_order(user=self.other, items=[(self.latte, 1)], status=Order.Status.COMPLETED)
         first = make_review(self.user, self.latte, self.order, rating=5, is_approved=True)
         make_review(self.other, self.latte, order2, rating=1, is_approved=True)
 
@@ -198,16 +191,22 @@ class ReviewRatingTests(ReviewApiTestCase):
 
 class DishReviewListTests(ReviewApiTestCase):
     def test_list_is_public_and_shows_only_approved(self):
-        order2 = make_order(
-            user=self.other, items=[(self.latte, 1)], status=Order.Status.COMPLETED
-        )
+        order2 = make_order(user=self.other, items=[(self.latte, 1)], status=Order.Status.COMPLETED)
         approved = make_review(
-            self.user, self.latte, self.order, rating=5,
-            text="Отличный кофе", is_approved=True,
+            self.user,
+            self.latte,
+            self.order,
+            rating=5,
+            text="Отличный кофе",
+            is_approved=True,
         )
         make_review(
-            self.other, self.latte, order2, rating=1,
-            text="На модерации", is_approved=False,
+            self.other,
+            self.latte,
+            order2,
+            rating=1,
+            text="На модерации",
+            is_approved=False,
         )
 
         response = self.client.get(f"/api/dishes/{self.latte.id}/reviews/")

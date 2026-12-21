@@ -13,10 +13,19 @@ class UserAdmin(BaseUserAdmin):
     fieldsets = (
         (None, {"fields": ("email", "password")}),
         ("Личные данные", {"fields": ("full_name", "phone", "role")}),
-        ("Права", {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")}),
+        (
+            "Права",
+            {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")},
+        ),
         ("Даты", {"fields": ("last_login", "created_at")}),
     )
     readonly_fields = ("created_at",)
     add_fieldsets = (
-        (None, {"classes": ("wide",), "fields": ("email", "full_name", "phone", "role", "password1", "password2")}),
+        (
+            None,
+            {
+                "classes": ("wide",),
+                "fields": ("email", "full_name", "phone", "role", "password1", "password2"),
+            },
+        ),
     )

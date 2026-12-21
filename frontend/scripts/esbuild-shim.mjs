@@ -1,5 +1,6 @@
 import { transformAsync } from '@babel/core'
 import presetReact from '@babel/preset-react'
+import presetTypeScript from '@babel/preset-typescript'
 
 /**
  * A small, in-process stand-in for the `esbuild` package, used only by the
@@ -44,23 +45,32 @@ export async function transform(input, options = {}) {
   const filename = options.sourcefile || options.filename || 'input.js'
   let code = replaceDefines(input, options.define)
 
+  const isTypeScript = loader === 'ts' || loader === 'tsx'
   const isJsx = loader === 'jsx' || loader === 'tsx'
-  if (isJsx) {
+  if (isJsx || isTypeScript) {
+    const presets = []
+    // TypeScript-синтаксис (`import type`, аннотации) Babel сам не разбирает —
+    // без этого пресета сборка падает на первом же .ts/.tsx файле
+    if (isTypeScript) {
+      presets.push([presetTypeScript, { isTSX: isJsx, allExtensions: true }])
+    }
+    if (isJsx) {
+      presets.push([
+        presetReact,
+        {
+          runtime: 'automatic',
+          development: Boolean(options.jsxDev),
+          importSource: options.jsxImportSource || 'react',
+        },
+      ])
+    }
+
     const result = await transformAsync(code, {
       filename,
       babelrc: false,
       configFile: false,
       sourceMaps: true,
-      presets: [
-        [
-          presetReact,
-          {
-            runtime: 'automatic',
-            development: Boolean(options.jsxDev),
-            importSource: options.jsxImportSource || 'react',
-          },
-        ],
-      ],
+      presets,
     })
     code = result?.code ?? code
     return {
@@ -73,7 +83,7 @@ export async function transform(input, options = {}) {
   return { code, map: emptyMap(filename), warnings: [] }
 }
 
-export function transformSync(input, options = {}) {
+export function transformSync(_input, _options = {}) {
   throw new Error('transformSync is not supported by the in-process esbuild shim')
 }
 

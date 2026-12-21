@@ -6,6 +6,9 @@ from django.contrib import admin
 from django.http import FileResponse, Http404
 from django.urls import include, path, re_path
 from django.views.static import serve
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+
+from config.health import healthz
 
 admin.site.site_header = "КафеОнлайн — администрирование"
 admin.site.site_title = "КафеОнлайн"
@@ -16,10 +19,10 @@ def spa_index(request):
     """Отдаёт собранное React-приложение (frontend/dist/index.html)."""
     index = Path(settings.FRONTEND_DIST) / "index.html"
     if not index.exists():
-        raise Http404(
-            "Фронтенд не собран. Выполните: cd frontend && pnpm install && pnpm build"
-        )
-    response = FileResponse(open(index, "rb"), content_type="text/html")
+        raise Http404("Фронтенд не собран. Выполните: cd frontend && pnpm install && pnpm build")
+    # FileResponse сам закрывает переданный файл, поэтому open() без with —
+    # это не утечка дескриптора (ruff: SIM115)
+    response = FileResponse(open(index, "rb"), content_type="text/html")  # noqa: SIM115
     # index.html нельзя кешировать: после пересборки меняются имена ассетов
     response["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     response["Pragma"] = "no-cache"
@@ -42,6 +45,16 @@ def static_with_cache(request, path, document_root=None):
 
 urlpatterns = [
     path("django-admin/", admin.site.urls),
+    # Проверка живости: приложение и база. Используется docker healthcheck.
+    path("healthz/", healthz, name="healthz"),
+    # Схема OpenAPI и Swagger UI. Схема — источник типов для фронтенда:
+    #   cd frontend && npm run api:types
+    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
+    path(
+        "api/docs/",
+        SpectacularSwaggerView.as_view(url_name="schema"),
+        name="api-docs",
+    ),
     path("api/auth/", include("accounts.urls")),
     path("api/", include("menu.urls")),
     path("api/", include("orders.urls")),

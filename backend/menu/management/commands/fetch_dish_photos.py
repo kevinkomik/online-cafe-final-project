@@ -27,6 +27,7 @@ Wikimedia Commons отклоняет запросы без осмысленно�
 ``MEDIA_ROOT/dishes`` и описан в ``photos.json``), он просто привязывается
 к блюду — сеть не нужна.
 """
+
 from __future__ import annotations
 
 import io
@@ -48,8 +49,8 @@ from menu.models import Dish
 
 USER_AGENT = "CafeOnlineLab/1.0 (educational project; contact: student@example.com)"
 API_URL = "https://commons.wikimedia.org/w/api.php"
-TIMEOUT = 30          # секунды на запрос к API
-IMAGE_TIMEOUT = 60    # секунды на скачивание файла
+TIMEOUT = 30  # секунды на запрос к API
+IMAGE_TIMEOUT = 60  # секунды на скачивание файла
 MIN_BYTES = 15_000
 TARGET_SIZE = (800, 600)
 
@@ -75,37 +76,69 @@ QUERIES = {
     "Авокадо-тост с яйцом": ["avocado toast egg", "avocado toast"],
     "Цезарь с курицей": ["caesar salad chicken", "caesar salad"],
     "Греческий": ["greek salad feta", "greek salad"],
-    "С грушей и горгонзолой": [
-        "pear gorgonzola salad", "pear and blue cheese salad"],
+    "С грушей и горгонзолой": ["pear gorgonzola salad", "pear and blue cheese salad"],
     "Крем-суп из тыквы": ["pumpkin soup cream", "pumpkin soup"],
     "Борщ с говядиной": ["borscht soup", "borscht", "borsch"],
     "Том-ям": ["tom yum soup", "tom yum"],
     "Паста карбонара": ["pasta carbonara", "carbonara"],
     "Куриное филе с пюре": [
-        "mashed potatoes with chicken", "grilled chicken with mashed potato",
-        "chicken and mashed potatoes"],
+        "mashed potatoes with chicken",
+        "grilled chicken with mashed potato",
+        "chicken and mashed potatoes",
+    ],
     "Стейк из лосося": ["salmon steak", "grilled salmon broccoli", "grilled salmon"],
     "Бургер «Фирменный»": ["cheeseburger", "hamburger", "beef burger"],
     "Чизкейк Нью-Йорк": ["new york cheesecake", "cheesecake"],
     "Тирамису": ["tiramisu", "tiramisu dessert"],
     "Медовик": ["medovik", "honey cake", "russian honey cake"],
-    "Шоколадный фондан": [
-        "chocolate fondant", "chocolate lava cake", "molten chocolate cake"],
+    "Шоколадный фондан": ["chocolate fondant", "chocolate lava cake", "molten chocolate cake"],
 }
 
 # Слова, по которым видно, что картинка не про еду
 BAD_WORDS = (
-    "logo", "map", "diagram", "chart", "poster", "sign", "icon", "drawing",
-    "painting", "engraving", "lithograph", "coat of arms", "stamp", "banknote",
-    "book", "manuscript", "screenshot", "graph", "scheme", "building",
-    "church", "castle", "monument", "portrait", "statue", "vehicle", "train",
-    "aircraft", "flag", "sheet music", "album cover", "postcard", "label", "menu",
+    "logo",
+    "map",
+    "diagram",
+    "chart",
+    "poster",
+    "sign",
+    "icon",
+    "drawing",
+    "painting",
+    "engraving",
+    "lithograph",
+    "coat of arms",
+    "stamp",
+    "banknote",
+    "book",
+    "manuscript",
+    "screenshot",
+    "graph",
+    "scheme",
+    "building",
+    "church",
+    "castle",
+    "monument",
+    "portrait",
+    "statue",
+    "vehicle",
+    "train",
+    "aircraft",
+    "flag",
+    "sheet music",
+    "album cover",
+    "postcard",
+    "label",
+    "menu",
 )
 BAD_RE = re.compile(r"\b(" + "|".join(re.escape(w) for w in BAD_WORDS) + r")\b")
 
 FONT_CANDIDATES = (
-    os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__)))), "assets", "DejaVuSans-Bold.ttf"),
+    os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+        "assets",
+        "DejaVuSans-Bold.ttf",
+    ),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
@@ -118,19 +151,33 @@ class Command(BaseCommand):
     help = "Скачивает настоящие фотографии блюд с Wikimedia Commons"
 
     def add_arguments(self, parser):
-        parser.add_argument("--all", action="store_true",
-                            help="Обработать все блюда, даже если фото уже есть")
-        parser.add_argument("--dish", action="append", default=[],
-                            metavar="НАЗВАНИЕ",
-                            help="Обработать только это блюдо (можно несколько раз)")
-        parser.add_argument("--offline", action="store_true",
-                            help="Не обращаться к сети: только готовые файлы и Pillow")
-        parser.add_argument("--dry-run", action="store_true",
-                            help="Показать, что будет сделано, и ничего не менять")
-        parser.add_argument("--no-credits", action="store_true",
-                            help="Не перезаписывать CREDITS.md")
-        parser.add_argument("--timeout", type=int, default=TIMEOUT,
-                            help=f"Таймаут запроса в секундах (по умолчанию {TIMEOUT})")
+        parser.add_argument(
+            "--all", action="store_true", help="Обработать все блюда, даже если фото уже есть"
+        )
+        parser.add_argument(
+            "--dish",
+            action="append",
+            default=[],
+            metavar="НАЗВАНИЕ",
+            help="Обработать только это блюдо (можно несколько раз)",
+        )
+        parser.add_argument(
+            "--offline",
+            action="store_true",
+            help="Не обращаться к сети: только готовые файлы и Pillow",
+        )
+        parser.add_argument(
+            "--dry-run", action="store_true", help="Показать, что будет сделано, и ничего не менять"
+        )
+        parser.add_argument(
+            "--no-credits", action="store_true", help="Не перезаписывать CREDITS.md"
+        )
+        parser.add_argument(
+            "--timeout",
+            type=int,
+            default=TIMEOUT,
+            help=f"Таймаут запроса в секундах (по умолчанию {TIMEOUT})",
+        )
 
     # ------------------------------------------------------------------ запуск
     def handle(self, *args, **options):
@@ -146,8 +193,14 @@ class Command(BaseCommand):
         if only:
             dishes = [d for d in dishes if d.name in only]
 
-        stats = {"real": 0, "prepared": 0, "downloaded": 0, "placeholder": 0,
-                 "skipped": 0, "failed": 0}
+        stats = {
+            "real": 0,
+            "prepared": 0,
+            "downloaded": 0,
+            "placeholder": 0,
+            "skipped": 0,
+            "failed": 0,
+        }
         for dish in dishes:
             if not self._needs_photo(dish, options):
                 stats["skipped"] += 1
@@ -163,10 +216,13 @@ class Command(BaseCommand):
             self._write_credits()
 
         self.stdout.write("")
-        self.stdout.write(self.style.SUCCESS(
-            f"Готово. Пропущено (фото уже есть): {stats['skipped']}; "
-            f"из манифеста: {stats['prepared']}; скачано: {stats['downloaded']}; "
-            f"заглушек Pillow: {stats['placeholder']}; ошибок: {stats['failed']}."))
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Готово. Пропущено (фото уже есть): {stats['skipped']}; "
+                f"из манифеста: {stats['prepared']}; скачано: {stats['downloaded']}; "
+                f"заглушек Pillow: {stats['placeholder']}; ошибок: {stats['failed']}."
+            )
+        )
         if options["dry_run"]:
             self.stdout.write("Режим --dry-run: изменения не сохранены.")
 
@@ -208,8 +264,9 @@ class Command(BaseCommand):
             if entry and self._file_ok(entry.get("file")):
                 self.stdout.write(f"    [dry-run] привязать {entry['file']}")
                 return "prepared"
-            self.stdout.write("    [dry-run] скачать с Wikimedia Commons "
-                              "(или нарисовать заглушку Pillow)")
+            self.stdout.write(
+                "    [dry-run] скачать с Wikimedia Commons " "(или нарисовать заглушку Pillow)"
+            )
             return "downloaded"
 
         # 1) уже подготовленный файл из манифеста — сеть не нужна
@@ -226,24 +283,35 @@ class Command(BaseCommand):
                 filename = f"dish_{dish.id}{self._slug(dish.name)}.jpg"
                 self._attach(dish, filename, content=info["content"])
                 credit = {
-                    "file": filename, "source": "wikimedia",
-                    "title": info["title"], "author": info["author"],
-                    "license": info["license"], "url": info["url"],
+                    "file": filename,
+                    "source": "wikimedia",
+                    "title": info["title"],
+                    "author": info["author"],
+                    "license": info["license"],
+                    "url": info["url"],
                     "prepared": True,
                 }
                 self.manifest[dish.name] = credit
                 self.credits[dish.name] = credit
-                self.stdout.write(self.style.SUCCESS(
-                    f"    скачано: {info['title']} ({info['author']} / {info['license']})"))
+                self.stdout.write(
+                    self.style.SUCCESS(
+                        f"    скачано: {info['title']} ({info['author']} / {info['license']})"
+                    )
+                )
                 return "downloaded"
             self.stderr.write(f"    фото не найдено для «{dish.name}»")
 
         # 3) ничего не вышло — аккуратная заглушка Pillow
         filename = f"dish_{dish.id}{self._slug(dish.name)}.jpg"
         self._attach(dish, filename, content=self._make_placeholder(dish.name))
-        credit = {"file": filename, "source": "pillow", "author": "Pillow",
-                  "license": "заглушка", "url": "",
-                  "note": "фото не найдено — нарисована заглушка"}
+        credit = {
+            "file": filename,
+            "source": "pillow",
+            "author": "Pillow",
+            "license": "заглушка",
+            "url": "",
+            "note": "фото не найдено — нарисована заглушка",
+        }
         self.manifest[dish.name] = credit
         self.credits[dish.name] = credit
         self.stdout.write(self.style.WARNING("    нарисована заглушка Pillow"))
@@ -253,8 +321,11 @@ class Command(BaseCommand):
         if not filename:
             return False
         path = os.path.join(self.dishes_dir, filename)
-        return (os.path.exists(path) and os.path.getsize(path) >= MIN_BYTES
-                and not self._is_placeholder(path))
+        return (
+            os.path.exists(path)
+            and os.path.getsize(path) >= MIN_BYTES
+            and not self._is_placeholder(path)
+        )
 
     def _attach(self, dish, filename, content=None):
         """Привязывает файл к блюду. Уже лежащий на диске файл не перезаписываем."""
@@ -280,12 +351,42 @@ class Command(BaseCommand):
 
     @staticmethod
     def _slug(name):
-        table = {"а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e",
-                 "ё": "e", "ж": "zh", "з": "z", "и": "i", "й": "y", "к": "k",
-                 "л": "l", "м": "m", "н": "n", "о": "o", "п": "p", "р": "r",
-                 "с": "s", "т": "t", "у": "u", "ф": "f", "х": "h", "ц": "c",
-                 "ч": "ch", "ш": "sh", "щ": "sch", "ъ": "", "ы": "y", "ь": "",
-                 "э": "e", "ю": "yu", "я": "ya", " ": "_"}
+        table = {
+            "а": "a",
+            "б": "b",
+            "в": "v",
+            "г": "g",
+            "д": "d",
+            "е": "e",
+            "ё": "e",
+            "ж": "zh",
+            "з": "z",
+            "и": "i",
+            "й": "y",
+            "к": "k",
+            "л": "l",
+            "м": "m",
+            "н": "n",
+            "о": "o",
+            "п": "p",
+            "р": "r",
+            "с": "s",
+            "т": "t",
+            "у": "u",
+            "ф": "f",
+            "х": "h",
+            "ц": "c",
+            "ч": "ch",
+            "ш": "sh",
+            "щ": "sch",
+            "ъ": "",
+            "ы": "y",
+            "ь": "",
+            "э": "e",
+            "ю": "yu",
+            "я": "ya",
+            " ": "_",
+        }
         text = "".join(table.get(ch, ch) for ch in name.lower())
         text = re.sub(r"[^a-z0-9_]+", "", text)
         return f"_{text}" if text else ""
@@ -297,8 +398,7 @@ class Command(BaseCommand):
         корневой сертификат — не падаем, а работаем без проверки."""
         ctx = ssl.create_default_context()
         try:
-            with urllib.request.urlopen("https://commons.wikimedia.org/",
-                                        timeout=10, context=ctx):
+            with urllib.request.urlopen("https://commons.wikimedia.org/", timeout=10, context=ctx):
                 return ctx
         except ssl.SSLError:
             ctx = ssl.create_default_context()
@@ -310,17 +410,17 @@ class Command(BaseCommand):
 
     def _api(self, params):
         url = API_URL + "?" + urllib.parse.urlencode(params)
-        request = urllib.request.Request(url, headers={
-            "User-Agent": USER_AGENT, "Accept": "application/json"})
-        with urllib.request.urlopen(request, timeout=self.timeout,
-                                    context=self.ctx) as response:
+        request = urllib.request.Request(
+            url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
+        )
+        with urllib.request.urlopen(request, timeout=self.timeout, context=self.ctx) as response:
             return json.loads(response.read().decode("utf-8"))
 
     def _image_bytes(self, url):
-        request = urllib.request.Request(url, headers={
-            "User-Agent": USER_AGENT, "Accept": "image/*,*/*;q=0.8"})
-        with urllib.request.urlopen(request, timeout=IMAGE_TIMEOUT,
-                                    context=self.ctx) as response:
+        request = urllib.request.Request(
+            url, headers={"User-Agent": USER_AGENT, "Accept": "image/*,*/*;q=0.8"}
+        )
+        with urllib.request.urlopen(request, timeout=IMAGE_TIMEOUT, context=self.ctx) as response:
             return response.read()
 
     @staticmethod
@@ -355,7 +455,7 @@ class Command(BaseCommand):
         if info.get("mime") not in ("image/jpeg", "image/png"):
             return None
         width, height = info.get("width", 0), info.get("height", 0)
-        if width < 1000 or height < 500:      # нужен запас под превью 960px
+        if width < 1000 or height < 500:  # нужен запас под превью 960px
             return None
         if not 1.0 <= width / height <= 2.4:
             return None
@@ -365,23 +465,32 @@ class Command(BaseCommand):
         return info
 
     def _search(self, query):
-        data = self._api({
-            "action": "query", "format": "json", "generator": "search",
-            "gsrsearch": f"filetype:bitmap {query}", "gsrnamespace": "6",
-            "gsrlimit": "12", "gsrsort": "relevance",
-            "prop": "imageinfo", "iiprop": "url|mime|size|extmetadata",
-            "iiurlwidth": "1280",
-        })
+        data = self._api(
+            {
+                "action": "query",
+                "format": "json",
+                "generator": "search",
+                "gsrsearch": f"filetype:bitmap {query}",
+                "gsrnamespace": "6",
+                "gsrlimit": "12",
+                "gsrsort": "relevance",
+                "prop": "imageinfo",
+                "iiprop": "url|mime|size|extmetadata",
+                "iiurlwidth": "1280",
+            }
+        )
         return list(data.get("query", {}).get("pages", {}).values())
 
     def _score(self, page, query):
         info = (page.get("imageinfo") or [{}])[0]
         meta = info.get("extmetadata", {})
-        haystack = " ".join([
-            page.get("title", ""),
-            self._strip_html(meta.get("ImageDescription", {}).get("value", "")),
-            self._strip_html(meta.get("Categories", {}).get("value", "")),
-        ]).lower()
+        haystack = " ".join(
+            [
+                page.get("title", ""),
+                self._strip_html(meta.get("ImageDescription", {}).get("value", "")),
+                self._strip_html(meta.get("Categories", {}).get("value", "")),
+            ]
+        ).lower()
         words = [w for w in re.split(r"\W+", query.lower()) if len(w) > 2]
         hits = sum(1 for w in words if w in haystack)
         width, height = info.get("width", 0), info.get("height", 0)
@@ -410,11 +519,11 @@ class Command(BaseCommand):
                     if len(raw) < MIN_BYTES:
                         continue
                     image = ImageOps.exif_transpose(Image.open(io.BytesIO(raw)))
-                    image = ImageOps.fit(image.convert("RGB"), TARGET_SIZE,
-                                         Image.LANCZOS, centering=(0.5, 0.5))
+                    image = ImageOps.fit(
+                        image.convert("RGB"), TARGET_SIZE, Image.LANCZOS, centering=(0.5, 0.5)
+                    )
                     buffer = io.BytesIO()
-                    image.save(buffer, format="JPEG", quality=86, optimize=True,
-                               progressive=True)
+                    image.save(buffer, format="JPEG", quality=86, optimize=True, progressive=True)
                 except Exception as exc:  # noqa: BLE001
                     self.stderr.write(f"    «{page.get('title')}»: {exc}")
                     time.sleep(1)
@@ -423,10 +532,10 @@ class Command(BaseCommand):
                 return {
                     "content": buffer.getvalue(),
                     "title": page.get("title", ""),
-                    "author": self._strip_html(
-                        meta.get("Artist", {}).get("value", "")) or "Wikimedia Commons",
-                    "license": self._strip_html(
-                        meta.get("LicenseShortName", {}).get("value", "")) or "см. страницу файла",
+                    "author": self._strip_html(meta.get("Artist", {}).get("value", ""))
+                    or "Wikimedia Commons",
+                    "license": self._strip_html(meta.get("LicenseShortName", {}).get("value", ""))
+                    or "см. страницу файла",
                     "url": info.get("descriptionurl", ""),
                 }
             time.sleep(0.5)
@@ -453,18 +562,21 @@ class Command(BaseCommand):
         draw = ImageDraw.Draw(image)
         for y in range(height):
             k = y / (height - 1)
-            draw.line([(0, y), (width, y)],
-                      fill=tuple(int(top[i] + (bottom[i] - top[i]) * k) for i in range(3)))
+            draw.line(
+                [(0, y), (width, y)],
+                fill=tuple(int(top[i] + (bottom[i] - top[i]) * k) for i in range(3)),
+            )
         # мягкое светлое пятно в центре
         glow = Image.new("L", (width, height), 0)
-        ImageDraw.Draw(glow).ellipse((width * 0.16, height * 0.10,
-                                      width * 0.84, height * 0.90), fill=70)
+        ImageDraw.Draw(glow).ellipse(
+            (width * 0.16, height * 0.10, width * 0.84, height * 0.90), fill=70
+        )
         glow = glow.filter(ImageFilterGaussian(60))
-        image = Image.composite(Image.new("RGB", (width, height), (255, 252, 247)),
-                                image, glow)
+        image = Image.composite(Image.new("RGB", (width, height), (255, 252, 247)), image, glow)
         draw = ImageDraw.Draw(image)
-        draw.rounded_rectangle((24, 24, width - 24, height - 24), radius=18,
-                               outline=(206, 178, 148), width=3)
+        draw.rounded_rectangle(
+            (24, 24, width - 24, height - 24), radius=18, outline=(206, 178, 148), width=3
+        )
 
         font = self._font(64)
         while font.size > 22:
@@ -473,15 +585,25 @@ class Command(BaseCommand):
                 break
             font = self._font(font.size - 4)
         box = draw.textbbox((0, 0), name, font=font)
-        draw.text(((width - (box[2] - box[0])) / 2 - box[0],
-                   (height - (box[3] - box[1])) / 2 - box[1] - 14),
-                  name, font=font, fill=(122, 78, 46))
+        draw.text(
+            (
+                (width - (box[2] - box[0])) / 2 - box[0],
+                (height - (box[3] - box[1])) / 2 - box[1] - 14,
+            ),
+            name,
+            font=font,
+            fill=(122, 78, 46),
+        )
 
         caption = "КафеОнлайн"
         small = self._font(26)
         cbox = draw.textbbox((0, 0), caption, font=small)
-        draw.text(((width - (cbox[2] - cbox[0])) / 2 - cbox[0], height * 0.76),
-                  caption, font=small, fill=(168, 132, 98))
+        draw.text(
+            ((width - (cbox[2] - cbox[0])) / 2 - cbox[0], height * 0.76),
+            caption,
+            font=small,
+            fill=(168, 132, 98),
+        )
 
         buffer = io.BytesIO()
         image.save(buffer, format="JPEG", quality=90, optimize=True)

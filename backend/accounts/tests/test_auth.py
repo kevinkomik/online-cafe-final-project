@@ -1,4 +1,5 @@
 """Тесты аутентификации: регистрация, вход, refresh, /me/."""
+
 from django.contrib.auth import get_user_model
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -46,8 +47,7 @@ class RegisterApiTests(APITestCase):
 
         response = self.client.post(
             REGISTER_URL,
-            {"email": "TAKEN@example.ru", "password": STRONG_PASSWORD,
-             "full_name": "Дубликат"},
+            {"email": "TAKEN@example.ru", "password": STRONG_PASSWORD, "full_name": "Дубликат"},
             format="json",
         )
 
