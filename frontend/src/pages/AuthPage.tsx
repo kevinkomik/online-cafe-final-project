@@ -224,8 +224,21 @@ export default function AuthPage({ mode = 'login' }: AuthPageProps) {
         setError(field, { type: 'server', message })
       })
       if (!mapped) {
+        const message = extractErrorMessage(
+          error,
+          isLogin ? 'Неверный email или пароль' : 'Не удалось создать аккаунт',
+        )
+        // DRF на неверные данные отвечает английской фразой про «no active
+        // account». Показывать её посетителю кафе нельзя — подменяем на
+        // понятную. Проверяем именно текст, потому что статус 401 бывает
+        // и у других случаев (например, истёк токен).
+        const isDriverDefault = /no active account|given credentials/i.test(message)
         setFormError(
-          extractErrorMessage(error, isLogin ? 'Неверный email или пароль' : 'Не удалось создать аккаунт'),
+          isDriverDefault
+            ? isLogin
+              ? 'Неверный email или пароль'
+              : 'Не удалось создать аккаунт'
+            : message,
         )
       }
     } finally {

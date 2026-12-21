@@ -40,8 +40,10 @@ const promoSchema = z
       .max(100, 'Максимум 100 %'),
     min_amount: z.coerce.number().min(0, 'Сумма не может быть отрицательной'),
     max_uses: z.union([z.coerce.number().int().min(1), z.literal('')]).optional(),
-    valid_from: z.string().optional(),
-    valid_until: z.string().optional(),
+    // Обе даты обязательны: модель не допускает пустых значений, и без них
+    // сервер отвечал 400 «Это поле не может быть пустым».
+    valid_from: z.string().min(1, 'Укажите дату начала'),
+    valid_until: z.string().min(1, 'Укажите дату окончания'),
   })
   .refine(
     (values) =>
@@ -50,6 +52,26 @@ const promoSchema = z
   )
 
 type PromoFormValues = z.input<typeof promoSchema>
+
+/** Дата в формате input[type=date]: ГГГГ-ММ-ДД. */
+function isoDay(date: Date): string {
+  return date.toISOString().slice(0, 10)
+}
+
+/**
+ * Сроки по умолчанию: с сегодняшнего дня на месяц вперёд.
+ *
+ * Модель требует обе даты обязательными, поэтому без значений форма
+ * отправляла пустые строки и получала 400 «Это поле не может быть пустым».
+ * Пустые поля — самая частая причина падения; лучше подставить разумный
+ * срок, который пользователь поправит при необходимости.
+ */
+function defaultDates(): { valid_from: string; valid_until: string } {
+  const today = new Date()
+  const inMonth = new Date(today)
+  inMonth.setDate(inMonth.getDate() + 30)
+  return { valid_from: isoDay(today), valid_until: isoDay(inMonth) }
+}
 
 interface PromoModalProps {
   open: boolean
@@ -67,8 +89,7 @@ function PromoModal({ open, onClose }: PromoModalProps) {
       discount_percent: 10,
       min_amount: 0,
       max_uses: '',
-      valid_from: '',
-      valid_until: '',
+      ...defaultDates(),
     },
   })
 
@@ -79,8 +100,7 @@ function PromoModal({ open, onClose }: PromoModalProps) {
       discount_percent: 10,
       min_amount: 0,
       max_uses: '',
-      valid_from: '',
-      valid_until: '',
+      ...defaultDates(),
     })
   }, [open, reset])
 
