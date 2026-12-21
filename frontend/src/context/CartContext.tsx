@@ -27,6 +27,18 @@ export interface CartContextValue {
   setDeliveryType: (type: DeliveryType) => void
   deliveryPrice: number
   total: number
+  /**
+   * Применённый промокод (модуль М2).
+   *
+   * Хранится вместе с корзиной, а не отдельно: промокод действует ровно на
+   * тот набор блюд, для которого его ввели. Если бы он жил отдельным ключом,
+   * после очистки корзины он остался бы «висеть» и применился бы к новой.
+   *
+   * Пустая строка — промокода нет. Саму скидку здесь НЕ считаем: её считает
+   * сервер, иначе её можно подделать в обход кассы.
+   */
+  promoCode: string
+  setPromoCode: (code: string) => void
   addItem: (dish: CartDishInput | null, quantity?: number) => void
   removeItem: (dishId: number) => void
   setQuantity: (dishId: number, quantity: number) => void
@@ -61,17 +73,23 @@ function normalizeItem(raw: unknown): CartItem | null {
   }
 }
 
-function loadCart(): { items: CartItem[]; deliveryType: DeliveryType } {
+function loadCart(): { items: CartItem[]; deliveryType: DeliveryType; promoCode: string } {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return { items: [], deliveryType: 'delivery' }
+    if (!raw) return { items: [], deliveryType: 'delivery', promoCode: '' }
     const parsed: unknown = JSON.parse(raw)
     const rawItems = isRecord(parsed) && Array.isArray(parsed.items) ? parsed.items : []
     const items = rawItems.map(normalizeItem).filter((item): item is CartItem => item !== null)
     const deliveryType = isRecord(parsed) && parsed.deliveryType === 'pickup' ? 'pickup' : 'delivery'
-    return { items, deliveryType }
+    // Промокод переживает перезагрузку вместе с корзиной; хранится в верхнем
+    // регистре, чтобы «sale10» и «SALE10» не считались разными кодами.
+    const promoCode =
+      isRecord(parsed) && typeof parsed.promoCode === 'string'
+        ? parsed.promoCode.trim().toUpperCase()
+        : ''
+    return { items, deliveryType, promoCode }
   } catch {
-    return { items: [], deliveryType: 'delivery' }
+    return { items: [], deliveryType: 'delivery', promoCode: '' }
   }
 }
 
@@ -79,14 +97,20 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [initial] = useState(loadCart)
   const [items, setItems] = useState<CartItem[]>(initial.items)
   const [deliveryType, setDeliveryType] = useState<DeliveryType>(initial.deliveryType)
+  const [promoCode, setPromoCodeState] = useState<string>(initial.promoCode)
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ items, deliveryType }))
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ items, deliveryType, promoCode }))
     } catch {
       /* storage can be unavailable in private mode — cart stays in memory */
     }
-  }, [items, deliveryType])
+  }, [items, deliveryType, promoCode])
+
+  /** Код приводим к верхнему регистру сразу: сервер тоже сравнивает без учёта регистра. */
+  const setPromoCode = useCallback((code: string) => {
+    setPromoCodeState(code.trim().toUpperCase())
+  }, [])
 
   const addItem = useCallback((dish: CartDishInput | null, quantity = 1) => {
     const qty = Math.max(1, Math.floor(Number(quantity) || 1))
@@ -139,7 +163,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
     )
   }, [])
 
-  const clearCart = useCallback(() => setItems([]), [])
+  // Очистка корзины снимает и промокод: скидка считалась от конкретного
+  // набора блюд, и переносить её на пустую корзину бессмысленно.
+  const clearCart = useCallback(() => {
+    setItems([])
+    setPromoCodeState('')
+  }, [])
 
   const value = useMemo<CartContextValue>(() => {
     const count = items.reduce((sum, item) => sum + item.quantity, 0)
@@ -153,6 +182,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setDeliveryType,
       deliveryPrice,
       total: subtotal + deliveryPrice,
+      promoCode,
+      setPromoCode,
       addItem,
       removeItem,
       setQuantity,
@@ -163,6 +194,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [
     items,
     deliveryType,
+    promoCode,
+    setPromoCode,
     addItem,
     removeItem,
     setQuantity,

@@ -1,8 +1,11 @@
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
+import { promoApi } from '../api/promo'
 import DishImage from '../components/DishImage'
 import QuantityStepper from '../components/QuantityStepper'
 import EmptyState from '../components/EmptyState'
@@ -19,6 +22,8 @@ export default function CartPage() {
     setDeliveryType,
     deliveryPrice,
     total,
+    promoCode,
+    setPromoCode,
     setQuantity,
     removeItem,
     clearCart,
@@ -27,8 +32,32 @@ export default function CartPage() {
   const { success } = useToast()
   const navigate = useNavigate()
 
+  // Поле ввода живёт отдельно от применённого кода: пока пользователь
+  // печатает, промокод в корзине не должен меняться на каждой букве.
+  const [codeInput, setCodeInput] = useState(promoCode)
+
   // Заголовок вкладки (Ф12) — до раннего return для пустой корзины.
   useDocumentTitle('Корзина')
+
+  /**
+   * Проверка промокода.
+   *
+   * Сумма корзины входит в ключ запроса, поэтому при добавлении или удалении
+   * блюда TanStack Query сам перепроверит код — это и есть требуемый пересчёт
+   * при изменении корзины. Если сумма упала ниже минимальной, сервер вернёт
+   * причину, и мы покажем её, не стирая код молча.
+   */
+  const promoQuery = useQuery({
+    queryKey: ['promo', 'check', promoCode, subtotal],
+    queryFn: () => promoApi.check(promoCode, subtotal),
+    enabled: promoCode.length > 0 && subtotal > 0,
+    retry: false,
+    staleTime: 30_000,
+  })
+
+  const promo = promoQuery.data
+  const discount = promo?.valid ? Number(promo.discount) : 0
+  const payable = Math.max(0, total - discount)
 
   if (items.length === 0) {
     return (
@@ -188,6 +217,73 @@ export default function CartPage() {
               </div>
             </fieldset>
 
+            {/*
+              Промокод (модуль М2).
+              Код проверяется сервером: клиент присылает его и сумму корзины,
+              скидку считает сервер. Причина отказа приходит готовой
+              по-русски и показывается как есть.
+            */}
+            <div className="mt-5 border-t border-line pt-4">
+              <label
+                htmlFor="promo-code"
+                className="text-xs font-medium uppercase tracking-wide text-muted"
+              >
+                Промокод
+              </label>
+              <div className="mt-2 flex gap-2">
+                <input
+                  id="promo-code"
+                  type="text"
+                  value={codeInput}
+                  onChange={(event) => setCodeInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter') return
+                    event.preventDefault()
+                    setPromoCode(codeInput)
+                  }}
+                  placeholder="Например, SALE10"
+                  autoComplete="off"
+                  className="input flex-1"
+                />
+                <button
+                  type="button"
+                  onClick={() => setPromoCode(codeInput)}
+                  disabled={!codeInput.trim()}
+                  className="btn-secondary"
+                >
+                  Применить
+                </button>
+                {promoCode && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPromoCode('')
+                      setCodeInput('')
+                    }}
+                    className="btn-secondary"
+                  >
+                    Снять
+                  </button>
+                )}
+              </div>
+
+              {promoQuery.isFetching && (
+                <p className="mt-2 text-xs text-muted">Проверяем промокод…</p>
+              )}
+              {promo?.valid && (
+                <p className="mt-2 text-xs text-success">
+                  Промокод {promo.code} применён: скидка {promo.discount_percent} %
+                </p>
+              )}
+              {/* Отказ — нормальный результат проверки, а не сбой: показываем причину. */}
+              {promo && !promo.valid && <p className="mt-2 text-xs text-danger">{promo.reason}</p>}
+              {promoQuery.isError && (
+                <p className="mt-2 text-xs text-danger">
+                  Не удалось проверить промокод. Попробуйте ещё раз.
+                </p>
+              )}
+            </div>
+
             <dl className="mt-5 space-y-2.5 border-t border-line pt-4 text-sm">
               <div className="flex items-center justify-between">
                 <dt className="text-muted">Товары ({count})</dt>
@@ -199,9 +295,15 @@ export default function CartPage() {
                   {deliveryPrice > 0 ? formatPrice(deliveryPrice) : 'бесплатно'}
                 </dd>
               </div>
+              {discount > 0 && (
+                <div className="flex items-center justify-between">
+                  <dt className="text-muted">Скидка по промокоду</dt>
+                  <dd className="font-medium text-success">−{formatPrice(discount)}</dd>
+                </div>
+              )}
               <div className="flex items-center justify-between border-t border-line pt-3">
                 <dt className="font-semibold text-ink">Итого</dt>
-                <dd className="font-serif text-2xl font-semibold text-ink">{formatPrice(total)}</dd>
+                <dd className="font-serif text-2xl font-semibold text-ink">{formatPrice(payable)}</dd>
               </div>
             </dl>
 

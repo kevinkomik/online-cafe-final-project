@@ -1,5 +1,12 @@
 import { queryOptions } from '@tanstack/react-query'
-import { adminApi, authApi, menuApi, ordersApi } from './client'
+import {
+  adminApi,
+  authApi,
+  favoritesApi,
+  menuApi,
+  notificationsApi,
+  ordersApi,
+} from './client'
 import type {
   AdminOrderFilters,
   AdminReviewFilters,
@@ -42,6 +49,30 @@ export const adminKeys = {
   dishes: () => [...adminKeys.all, 'dishes'] as const,
   orders: (filters: AdminOrderFilters) => [...adminKeys.all, 'orders', filters] as const,
   reviews: (filters: AdminReviewFilters) => [...adminKeys.all, 'reviews', filters] as const,
+}
+
+/**
+ * Избранное (М3).
+ *
+ * `.all` — общий префикс: по нему инвалидируется сразу весь модуль избранного
+ * (после мутации достаточно invalidateQueries({ queryKey: favoriteKeys.all })).
+ */
+export const favoriteKeys = {
+  all: ['favorites'] as const,
+  list: () => [...favoriteKeys.all, 'list'] as const,
+}
+
+/**
+ * Уведомления (М3).
+ *
+ * Список и счётчик лежат под общим префиксом `['notifications']`: «прочитать
+ * всё» и «прочитать одно» инвалидируют его целиком, поэтому счётчик в шапке
+ * обновляется сам, без ручной синхронизации двух записей кэша.
+ */
+export const notificationKeys = {
+  all: ['notifications'] as const,
+  list: () => [...notificationKeys.all, 'list'] as const,
+  unreadCount: () => [...notificationKeys.all, 'unread-count'] as const,
 }
 
 export const authQueries = {
@@ -93,6 +124,43 @@ export const orderQueries = {
     queryOptions({
       queryKey: orderKeys.detail(id),
       queryFn: () => ordersApi.detail(id),
+    }),
+}
+
+/**
+ * Избранное (М3).
+ *
+ * Отдельного «признака избранного» у Dish в API нет, поэтому единственный
+ * источник правды — этот список: карточка и страница блюда считают отметку как
+ * наличие своего id в данных запроса. Оптимистичное обновление (см.
+ * favoriteMutations.toggle) правит ровно эту запись кэша, поэтому отметка
+ * меняется сразу и на всех экранах.
+ */
+export const favoriteQueries = {
+  list: () =>
+    queryOptions({
+      queryKey: favoriteKeys.list(),
+      queryFn: () => favoritesApi.list(),
+    }),
+}
+
+/**
+ * Уведомления (М3).
+ *
+ * У счётчика непрочитанных свой ключ и свой (дешёвый) адрес: шапка опрашивает
+ * его каждые 30 секунд, и подмешивать сюда список уведомлений нельзя — тогда
+ * каждый тик тянул бы всю ленту.
+ */
+export const notificationQueries = {
+  list: () =>
+    queryOptions({
+      queryKey: notificationKeys.list(),
+      queryFn: () => notificationsApi.list(),
+    }),
+  unreadCount: () =>
+    queryOptions({
+      queryKey: notificationKeys.unreadCount(),
+      queryFn: () => notificationsApi.unreadCount(),
     }),
 }
 

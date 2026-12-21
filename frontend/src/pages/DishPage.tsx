@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { extractErrorMessage } from '../api/client'
-import { menuQueries } from '../api/queries'
+import { favoriteQueries, menuQueries } from '../api/queries'
+import { favoriteMutations, withPageCallbacks } from '../api/mutations'
+import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { useToast } from '../context/ToastContext'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
@@ -41,7 +43,8 @@ export default function DishPage() {
   const { id: idParam } = useParams()
   const navigate = useNavigate()
   const { addItem } = useCart()
-  const { success } = useToast()
+  const { success, error: toastError } = useToast()
+  const { isAuthenticated } = useAuth()
 
   const dishId = parseRouteId(idParam)
   const [quantity, setQuantity] = useState(1)
@@ -66,6 +69,25 @@ export default function DishPage() {
 
   const dish = dishQuery.data ?? null
   const reviews = useMemo(() => reviewsQuery.data ?? [], [reviewsQuery.data])
+
+  // Отметка «в избранном» — из общего списка избранного: у Dish в API нет поля
+  // is_favorite, поэтому правда одна, и её же правит оптимистичное обновление
+  // (см. favoriteMutations.toggle). Гостю список недоступен, поэтому не спрашиваем.
+  const favoritesQuery = useQuery({ ...favoriteQueries.list(), enabled: isAuthenticated })
+  const isFavorite =
+    dish !== null && (favoritesQuery.data ?? []).some((item) => item.id === dish.id)
+
+  const toggleFavorite = useMutation(
+    withPageCallbacks(favoriteMutations.toggle(), {
+      onSuccess: (_data, variables) => {
+        success(variables.next ? 'Добавлено в избранное' : 'Убрано из избранного')
+      },
+      onError: (err: Error) => {
+        // Откат кэша уже сделан в onError самой мутации — здесь только сообщение.
+        toastError(extractErrorMessage(err, 'Не удалось обновить избранное'))
+      },
+    }),
+  )
 
   // Заголовок вкладки (Ф12) — до ранних return: имя блюда приходит запросом,
   // поэтому сначала показываем нейтральное «Блюдо», а затем название.
@@ -204,6 +226,46 @@ export default function DishPage() {
               <Link to="/cart" className="btn-secondary flex-1 !py-3">
                 Перейти в корзину
               </Link>
+            </div>
+
+            {/*
+              «В избранное» (М3). Гостю кнопки нет — избранное привязано к
+              аккаунту; вместо неё ссылка на вход с возвратом на это же блюдо,
+              как это сделано у остальных защищённых действий (ProtectedRoute
+              тоже уводит на /login?next=...).
+            */}
+            <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+              {isAuthenticated ? (
+                <button
+                  type="button"
+                  onClick={() => toggleFavorite.mutate({ dish, next: !isFavorite })}
+                  aria-pressed={isFavorite}
+                  aria-label={
+                    isFavorite
+                      ? `Убрать «${dish.name}» из избранного`
+                      : `Добавить «${dish.name}» в избранное`
+                  }
+                  className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium transition-colors ${
+                    isFavorite
+                      ? 'border-accent/40 bg-accent/10 text-accent-dark'
+                      : 'border-line bg-surface/70 text-ink hover:border-accent/30 hover:text-accent'
+                  }`}
+                >
+                  <StarIcon className="h-4 w-4" filled={isFavorite} />
+                  {isFavorite ? 'В избранном' : 'В избранное'}
+                </button>
+              ) : (
+                <Link
+                  to={`/login?next=${encodeURIComponent(`/dish/${dish.id}`)}`}
+                  className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface/70 px-3.5 py-2 text-sm font-medium text-ink transition-colors hover:border-accent/30 hover:text-accent"
+                >
+                  <StarIcon className="h-4 w-4" filled={false} />
+                  Войти, чтобы добавить в избранное
+                </Link>
+              )}
+              {isAuthenticated && isFavorite && (
+                <span className="text-xs text-muted">Блюдо отмечено в вашем избранном</span>
+              )}
             </div>
             <p className="mt-3 text-center text-xs text-muted">
               Доставка по центру — 199 ₽ · самовывоз бесплатно · 30–40 минут

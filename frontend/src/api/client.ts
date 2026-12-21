@@ -7,8 +7,11 @@ import type {
   CategoryWrite,
   Dish,
   DishFilters,
+  FavoriteDish,
   ListLike,
   LoginRequest,
+  MarkAllRead,
+  NotificationItem,
   Order,
   OrderCreateRequest,
   Page,
@@ -16,6 +19,7 @@ import type {
   Review,
   ReviewCreateRequest,
   Stats,
+  UnreadCount,
   User,
   UserPatch,
 } from './types'
@@ -304,6 +308,42 @@ export const ordersApi = {
 export const reviewsApi = {
   create: async (payload: ReviewCreateRequest): Promise<Review> =>
     unwrap(apiClient.POST('/reviews/', { body: payload })),
+}
+
+/**
+ * Избранное (М3).
+ *
+ * Список приходит теми же объектами Dish, что и каталог, поэтому отдельной
+ * «избранной» модели на клиенте нет: признак «в избранном» — это наличие блюда
+ * в списке (см. favoriteQueries.list в queries.ts). В API у Dish нет поля
+ * is_favorite, а держать две правды об одном факте нельзя — они разъедутся.
+ */
+export const favoritesApi = {
+  list: async (): Promise<FavoriteDish[]> => asList(await unwrap(apiClient.GET('/favorites/'))),
+  /** Добавить. Повторный вызов не создаёт дубль: сервер отвечает 200 вместо 201. */
+  add: async (dishId: number): Promise<Dish> =>
+    unwrap(apiClient.POST('/favorites/', { body: { dish: dishId } })),
+  /** Убрать. Чужое и несуществующее одинаково дают 404. */
+  remove: async (dishId: number): Promise<void> => {
+    await unwrap(apiClient.DELETE('/favorites/{dish_id}/', { params: { path: { dish_id: dishId } } }))
+  },
+}
+
+/**
+ * Уведомления (М3).
+ *
+ * Счётчик непрочитанных вынесен в отдельный адрес намеренно: шапка опрашивает
+ * его каждые 30 секунд, и тянуть ради числа весь список уведомлений нельзя.
+ * Поэтому у счётчика свой запрос и своя запись в кэше.
+ */
+export const notificationsApi = {
+  list: async (): Promise<NotificationItem[]> =>
+    asList(await unwrap(apiClient.GET('/notifications/'))),
+  unreadCount: async (): Promise<UnreadCount> =>
+    unwrap(apiClient.GET('/notifications/unread-count/')),
+  readAll: async (): Promise<MarkAllRead> => unwrap(apiClient.POST('/notifications/read-all/')),
+  read: async (id: number): Promise<NotificationItem> =>
+    unwrap(apiClient.POST('/notifications/{id}/read/', { params: { path: { id } } })),
 }
 
 export interface AdminOrderFilters {

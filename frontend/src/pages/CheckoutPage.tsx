@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useForm } from 'react-hook-form'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from '../lib/zod'
 import { extractErrorMessage, extractFieldErrors } from '../api/client'
 import { orderMutations, withPageCallbacks } from '../api/mutations'
+import { promoApi } from '../api/promo'
 import type { Order, OrderCreateRequest } from '../api/types'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
@@ -76,7 +77,8 @@ const API_FIELDS = ['phone', 'address'] as const
 
 export default function CheckoutPage() {
   const { user } = useAuth()
-  const { items, count, subtotal, deliveryType, setDeliveryType, deliveryPrice, total, clearCart } = useCart()
+  const { items, count, subtotal, deliveryType, setDeliveryType, deliveryPrice, total, promoCode, clearCart } =
+    useCart()
   const { success } = useToast()
   const navigate = useNavigate()
 
@@ -87,7 +89,25 @@ export default function CheckoutPage() {
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null)
 
   const isDelivery = deliveryType === 'delivery'
-  const totalLabel = formatPrice(total)
+
+  /**
+   * Скидка по промокоду (модуль М2).
+   *
+   * Ключ запроса совпадает с ключом на странице корзины, поэтому повторного
+   * запроса не будет — сюда приходит уже посчитанный результат. Сумму скидки
+   * присылает сервер; на оформление уходит только код, иначе её можно
+   * подделать в обход кассы.
+   */
+  const promoQuery = useQuery({
+    queryKey: ['promo', 'check', promoCode, subtotal],
+    queryFn: () => promoApi.check(promoCode, subtotal),
+    enabled: promoCode.length > 0 && subtotal > 0,
+    retry: false,
+    staleTime: 30_000,
+  })
+  const promo = promoQuery.data
+  const discount = promo?.valid ? Number(promo.discount) : 0
+  const totalLabel = formatPrice(Math.max(0, total - discount))
 
   // Схема пересобирается при смене способа получения: для самовывоза
   // адрес не проверяется, для доставки — обязателен.
@@ -133,6 +153,8 @@ export default function CheckoutPage() {
     }
     const address = (values.address ?? '').trim()
     if (isDelivery && address) payload.address = address
+    // Уходит только код: сумму скидки считает сервер, иначе её можно подделать.
+    if (promoCode) payload.promo_code = promoCode
     createOrder.mutate(payload)
   })
 
@@ -393,6 +415,12 @@ export default function CheckoutPage() {
                   {isDelivery ? formatPrice(deliveryPrice || 199) : 'бесплатно'}
                 </dd>
               </div>
+              {discount > 0 && (
+                <div className="flex items-center justify-between">
+                  <dt className="text-muted">Скидка {promoCode}</dt>
+                  <dd className="font-medium text-success">−{formatPrice(discount)}</dd>
+                </div>
+              )}
               <div className="flex items-center justify-between border-t border-line pt-3">
                 <dt className="font-semibold text-ink">Итого</dt>
                 <dd className="font-serif text-2xl font-semibold text-ink">{totalLabel}</dd>

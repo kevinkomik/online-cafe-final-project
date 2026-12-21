@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { useToast } from '../context/ToastContext'
+import { notificationQueries } from '../api/queries'
 import {
   CartIcon,
   ChevronDownIcon,
@@ -11,6 +13,7 @@ import {
   LogoutIcon,
   MenuIcon,
   ChartIcon,
+  StarIcon,
   UserIcon,
   MapPinIcon,
   PhoneIcon,
@@ -38,6 +41,29 @@ export function BrandMark({ className = '' }: { className?: string }) {
         </span>
       </span>
     </Link>
+  )
+}
+
+/**
+ * Период опроса счётчика непрочитанных уведомлений (М3).
+ *
+ * 30 секунд — требование модуля. Адрес /notifications/unread-count/ для этого
+ * и сделан лёгким: один COUNT на сервере вместо сериализации всей ленты.
+ */
+const UNREAD_POLL_MS = 30_000
+
+/** Колокольчик. В общем наборе иконок его нет, поэтому локально. */
+function BellIcon({ className = '' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={className}>
+      <path
+        d="M6.5 10a5.5 5.5 0 0 1 11 0c0 4 1.5 5.5 1.5 5.5H5S6.5 14 6.5 10Z"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+      <path d="M10 18.5a2 2 0 0 0 4 0" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    </svg>
   )
 }
 
@@ -323,7 +349,55 @@ export default function Layout() {
     setMobileOpen(false)
   }, [location.pathname])
 
+  // Счётчик непрочитанных (М3). Свой дешёвый запрос: список уведомлений шапке
+  // не нужен, а поллить его каждые 30 секунд было бы расточительно.
+  const unreadQuery = useQuery({ ...notificationQueries.unreadCount(), enabled: Boolean(user) })
+  // refetch у react-query стабилен между рендерами, поэтому эффекты ниже
+  // не пересоздают таймер и слушатель на каждый рендер.
+  const refetchUnread = unreadQuery.refetch
+  const unreadCount = unreadQuery.data?.count ?? 0
+
+  /*
+    Счётчик обновляется сам — двумя независимыми способами.
+
+    1. Опрос таймером. Это требование модуля, а не костыль: уведомления
+       появляются не от действий самого пользователя (их создаёт сервер,
+       например при смене статуса заказа), поэтому «перезапросить после своей
+       мутации» тут не помогает — чужие изменения иначе были бы видны только
+       после перезагрузки страницы. Адрес /notifications/unread-count/ для
+       этого специально лёгкий (один COUNT, без сериализации ленты), поэтому
+       30 секунд ничего не стоят. setInterval в эффекте, а не refetchInterval
+       у react-query: период задан требованием и не должен зависеть от
+       staleTime кэша; очистка в return обязательна — иначе после ухода со
+       страницы или выхода из аккаунта таймер продолжил бы опрашивать API
+       от имени уже неактуальной сессии.
+
+    2. Возврат на вкладку (visibilitychange). Браузер душит таймеры в фоновых
+       вкладках: setInterval там может срабатывать редко или не срабатывать
+       вовсе. Поэтому по возвращении на вкладку запрашиваем счётчик сразу,
+       не дожидаясь следующего тика. Слушатель снимается в очистке — по той же
+       причине, что и таймер.
+  */
+  useEffect(() => {
+    if (!user) return undefined
+    const timer = window.setInterval(() => {
+      void refetchUnread()
+    }, UNREAD_POLL_MS)
+    return () => window.clearInterval(timer)
+  }, [user, refetchUnread])
+
+  useEffect(() => {
+    if (!user) return undefined
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') void refetchUnread()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange)
+  }, [user, refetchUnread])
+
   const cartLabel = count > 0 ? `Корзина, товаров: ${count}` : 'Корзина'
+  const unreadLabel =
+    unreadCount > 0 ? `Уведомления, непрочитанных: ${unreadCount}` : 'Уведомления'
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -380,6 +454,38 @@ export default function Layout() {
           </nav>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            {/*
+              Ссылки на страницы избранного и уведомлений (М3) — только
+              авторизованному: гостю обе недоступны (ProtectedRoute увёл бы его
+              на вход), а лишние «мёртвые» кнопки в шапке только путают.
+            */}
+            {user && (
+              <>
+                <Link
+                  to="/favorites"
+                  className="rounded-xl border border-line bg-surface/70 p-2 text-ink transition-colors hover:border-accent/30 hover:bg-surface"
+                  aria-label="Избранное"
+                >
+                  <StarIcon className="h-5 w-5" filled={false} />
+                </Link>
+                <Link
+                  to="/notifications"
+                  className="relative rounded-xl border border-line bg-surface/70 p-2 text-ink transition-colors hover:border-accent/30 hover:bg-surface"
+                  aria-label={unreadLabel}
+                >
+                  <BellIcon className="h-5 w-5" />
+                  {unreadCount > 0 && (
+                    <span
+                      data-testid="unread-badge"
+                      className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-bold text-white shadow-sm"
+                    >
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                  )}
+                </Link>
+              </>
+            )}
+
             <Link
               to="/cart"
               className="relative flex items-center gap-2 rounded-xl border border-line bg-surface/70 px-3 py-2 text-sm font-medium text-ink transition-colors hover:border-accent/30 hover:bg-surface"

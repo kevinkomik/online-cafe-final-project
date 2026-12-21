@@ -37,6 +37,11 @@ const CREATED_DISH: Dish = {
   is_available: true,
   rating: 0,
   reviews_count: 0,
+  // Поля появились вместе с модулем М1: может ли текущий пользователь
+  // оставить отзыв и почему нет. В админке они не используются, но тип
+  // Dish общий, поэтому фикстура должна им соответствовать.
+  can_review: false,
+  review_block_reason: null,
 }
 
 describe('AdminDishesPage: обновление списка после мутации', () => {
