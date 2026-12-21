@@ -6,6 +6,9 @@ from django.contrib import admin
 from django.http import FileResponse, Http404
 from django.urls import include, path, re_path
 from django.views.static import serve
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+
+from config.health import healthz
 
 admin.site.site_header = "КафеОнлайн — администрирование"
 admin.site.site_title = "КафеОнлайн"
@@ -42,6 +45,16 @@ def static_with_cache(request, path, document_root=None):
 
 urlpatterns = [
     path("django-admin/", admin.site.urls),
+    # Проверка живости: приложение и база. Используется docker healthcheck.
+    path("healthz/", healthz, name="healthz"),
+    # Схема OpenAPI и Swagger UI. Схема — источник типов для фронтенда:
+    #   cd frontend && npm run api:types
+    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
+    path(
+        "api/docs/",
+        SpectacularSwaggerView.as_view(url_name="schema"),
+        name="api-docs",
+    ),
     path("api/auth/", include("accounts.urls")),
     path("api/", include("menu.urls")),
     path("api/", include("orders.urls")),

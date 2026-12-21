@@ -8,3 +8,4 @@ psycopg2-binary==2.9.10
 python-dotenv==1.0.1
 whitenoise==6.8.2
 coverage==7.16.2
+drf-spectacular==0.30.0

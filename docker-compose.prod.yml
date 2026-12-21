@@ -4,7 +4,7 @@
 # Свои значения: скопируйте .env.docker.prod.example в .env.docker.prod и добавьте
 #   --env-file .env.docker.prod   (файл локальный, в git и в образ не попадает)
 
-name: cafe-online-prod
+name: cafe-platform-prod
 
 # Общее для migrate и web: один и тот же образ и одинаковые переменные окружения
 x-app: &app

@@ -31,7 +31,9 @@ fs.realpathSync.native = patchedRealpathNative
 register('./esbuild-loader.mjs', import.meta.url)
 
 const { build } = await import('vite')
-const { default: config } = await import('../vite.config.js')
+// Node 22.18+/23.6+ исполняет .ts напрямую (type stripping), поэтому конфиг
+// импортируется как есть — без промежуточной транспиляции.
+const { default: config } = await import('../vite.config.ts')
 
 try {
   await build({ ...config, configFile: false })

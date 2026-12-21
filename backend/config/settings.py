@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "corsheaders",
     "django_filters",
+    "drf_spectacular",
     # local
     "accounts",
     "menu",
@@ -120,6 +121,8 @@ REST_FRAMEWORK = {
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.AllowAny",),
+    # Схема OpenAPI: по ней фронтенд генерирует типы (npm run api:types)
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_PARSER_CLASSES": (
         "rest_framework.parsers.JSONParser",
         "rest_framework.parsers.MultiPartParser",
@@ -128,6 +131,19 @@ REST_FRAMEWORK = {
     "DEFAULT_FILTER_BACKENDS": ("django_filters.rest_framework.DjangoFilterBackend",),
     "DATETIME_FORMAT": "%Y-%m-%dT%H:%M:%S%z",
     "COERCE_DECIMAL_TO_STRING": True,
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "КафеОнлайн — REST API",
+    "DESCRIPTION": (
+        "API платформы онлайн-заказов кафе: меню и категории, корзина, заказы "
+        "с историей статусов, отзывы, статистика и администрирование."
+    ),
+    "VERSION": os.getenv("APP_VERSION", "1.0.0"),
+    "SERVE_INCLUDE_SCHEMA": False,
+    # Позволяет генерировать схему без предупреждений на кастомных действиях
+    "COMPONENT_SPLIT_REQUEST": True,
+    "SORT_OPERATIONS": False,
 }
 
 SIMPLE_JWT = {
