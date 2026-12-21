@@ -1,4 +1,5 @@
-from django.contrib.auth.models import AbstractUser, UserManager as DjangoUserManager
+from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import UserManager as DjangoUserManager
 from django.db import models
 
 
@@ -42,9 +43,7 @@ class User(AbstractUser):
     email = models.EmailField("Email", unique=True)
     full_name = models.CharField("ФИО", max_length=150, blank=True)
     phone = models.CharField("Телефон", max_length=20, blank=True)
-    role = models.CharField(
-        "Роль", max_length=10, choices=Role.choices, default=Role.CLIENT
-    )
+    role = models.CharField("Роль", max_length=10, choices=Role.choices, default=Role.CLIENT)
     created_at = models.DateTimeField("Дата регистрации", auto_now_add=True)
 
     objects = UserManager()

@@ -45,9 +45,7 @@ class PromoCodeTests(TestCase):
 
     def test_not_started_yet_is_invalid(self):
         now = timezone.now()
-        promo = self._promo(
-            valid_from=now + timedelta(days=1), valid_until=now + timedelta(days=5)
-        )
+        promo = self._promo(valid_from=now + timedelta(days=1), valid_until=now + timedelta(days=5))
         self.assertFalse(promo.is_valid())
 
     def test_disabled_is_invalid(self):

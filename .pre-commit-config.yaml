@@ -1,0 +1,65 @@
+# Хуки перед коммитом (требование И4).
+#
+# Установка:
+#   pip install pre-commit
+#   pre-commit install
+#
+# Разовая проверка всего репозитория:
+#   pre-commit run --all-files
+
+default_language_version:
+  python: python3.12
+
+repos:
+  # --- общие проверки файлов ---
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: ^backend/media/
+      - id: end-of-file-fixer
+        exclude: ^backend/media/
+      - id: check-yaml
+      - id: check-json
+        exclude: ^frontend/tsconfig.*\.json$
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=2048"]
+      - id: mixed-line-ending
+        args: ["--fix=lf"]
+        exclude: \.(cmd|ps1)$
+
+  # --- Python: линтер и форматирование ---
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.6
+    hooks:
+      - id: ruff
+        args: ["--fix"]
+        files: ^backend/
+      - id: ruff-format
+        files: ^backend/
+
+  # --- фронтенд: линтер и проверка типов ---
+  # Запускаются локально, потому что используют node_modules проекта.
+  - repo: local
+    hooks:
+      - id: oxlint
+        name: oxlint (фронтенд)
+        entry: bash -c 'cd frontend && pnpm exec oxlint'
+        language: system
+        files: ^frontend/src/.*\.(ts|tsx)$
+        pass_filenames: false
+
+      - id: tsc
+        name: проверка типов (tsc -b)
+        entry: bash -c 'cd frontend && pnpm run typecheck'
+        language: system
+        files: ^frontend/(src|e2e)/.*\.(ts|tsx)$
+        pass_filenames: false
+
+      - id: django-check
+        name: django check и миграции
+        entry: bash -c 'cd backend && python manage.py check && python manage.py makemigrations --check --dry-run'
+        language: system
+        files: ^backend/.*\.py$
+        pass_filenames: false

@@ -107,9 +107,7 @@ class StatsView(APIView):
         ]
 
         # --- сводка ---
-        summary_raw = orders.aggregate(
-            orders_count=Count("id"), revenue=Sum("total_price")
-        )
+        summary_raw = orders.aggregate(orders_count=Count("id"), revenue=Sum("total_price"))
         orders_count = summary_raw["orders_count"] or 0
         revenue = summary_raw["revenue"] or Decimal("0")
         avg_check = (revenue / orders_count) if orders_count else Decimal("0")

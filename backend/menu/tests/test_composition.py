@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
+from django.db.models.deletion import ProtectedError
 from django.test import TestCase
 
 from menu.models import Category, Dish, DishIngredient, Ingredient
@@ -41,7 +42,9 @@ class DishCompositionTests(TestCase):
         cls.butter = Ingredient.objects.create(name="Масло")
 
     def test_ingredient_can_be_added_to_dish(self):
-        DishIngredient.objects.create(dish=self.dish, ingredient=self.flour, amount=Decimal("80.00"))
+        DishIngredient.objects.create(
+            dish=self.dish, ingredient=self.flour, amount=Decimal("80.00")
+        )
 
         self.assertEqual(self.dish.composition.count(), 1)
         self.assertIn(self.flour, [row.ingredient for row in self.dish.composition.all()])
@@ -74,5 +77,5 @@ class DishCompositionTests(TestCase):
     def test_ingredient_in_use_cannot_be_deleted(self):
         """Ингредиент защищён PROTECT: удалять его из-под блюда нельзя."""
         DishIngredient.objects.create(dish=self.dish, ingredient=self.flour)
-        with self.assertRaises(Exception):
+        with self.assertRaises(ProtectedError), transaction.atomic():
             self.flour.delete()

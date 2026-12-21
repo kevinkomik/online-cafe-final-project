@@ -1,0 +1,48 @@
+# Настройки линтера и форматтера ruff (требование И4).
+# Запуск:
+#   ruff check .          — проверка
+#   ruff check --fix .    — проверка с автоисправлением
+#   ruff format .         — форматирование
+
+[project]
+name = "cafe-online-backend"
+version = "1.0.0"
+description = "Бэкенд платформы онлайн-заказов кафе"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+exclude = [
+    "migrations",
+    ".venv",
+    "venv",
+    "staticfiles",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort: порядок импортов
+    "B",   # flake8-bugbear: частые ошибки
+    "C4",  # flake8-comprehensions
+    "DJ",  # flake8-django
+    "UP",  # pyupgrade: устаревший синтаксис
+    "SIM", # flake8-simplify
+]
+ignore = [
+    # Длинные строки в docstring и сообщениях — не повод ломать читаемость
+    "E501",
+    # Сравнение с None в Q-объектах Django иногда читается лучше
+    "E711",
+    "E712",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# В тестах допустимы «магические» значения и длинные наборы данных
+"**/tests/*.py" = ["S101", "PLR2004"]
+"**/tests.py" = ["S101", "PLR2004"]
+"config/settings.py" = ["F405"]
+"config/health.py" = ["BLE001"]

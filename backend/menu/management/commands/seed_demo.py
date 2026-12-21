@@ -6,6 +6,7 @@
     python manage.py seed_demo --reset    # очистить и создать заново
     python manage.py seed_demo --no-images  # без скачивания фото
 """
+
 import io
 import json
 import random
@@ -28,53 +29,171 @@ from reviews.models import Review
 CTX = ssl.create_default_context()
 CTX.check_hostname = False
 CTX.verify_mode = ssl.CERT_NONE
-UA = {
-    "User-Agent": "CafeDemoSeeder/1.0 (educational project; contact: demo@example.com)"
-}
+UA = {"User-Agent": "CafeDemoSeeder/1.0 (educational project; contact: demo@example.com)"}
 
 CATEGORIES = {
     "Кофе": [
-        ("Эспрессо", "Классический двойной эспрессо из бразильской арабики. Плотное тело, шоколадное послевкусие.", "190", "espresso cup coffee"),
-        ("Американо", "Эспрессо с горячей водой — мягкий вкус и чистый кофейный аромат.", "220", "americano coffee cup"),
-        ("Капучино", "Бархатная молочная пенка и насыщенный эспрессо. Классика на каждый день.", "280", "cappuccino"),
-        ("Латте", "Мягкий кофе с большим количеством молока и тонким рисунком на пенке.", "300", "latte art"),
-        ("Флэт уайт", "Двойной эспрессо и микропенка. Для тех, кто любит покрепче.", "320", "flat white coffee"),
-        ("Раф ванильный", "Сливки, ванильный сахар и эспрессо — нежный десертный кофе.", "340", "raf coffee vanilla"),
+        (
+            "Эспрессо",
+            "Классический двойной эспрессо из бразильской арабики. Плотное тело, шоколадное послевкусие.",
+            "190",
+            "espresso cup coffee",
+        ),
+        (
+            "Американо",
+            "Эспрессо с горячей водой — мягкий вкус и чистый кофейный аромат.",
+            "220",
+            "americano coffee cup",
+        ),
+        (
+            "Капучино",
+            "Бархатная молочная пенка и насыщенный эспрессо. Классика на каждый день.",
+            "280",
+            "cappuccino",
+        ),
+        (
+            "Латте",
+            "Мягкий кофе с большим количеством молока и тонким рисунком на пенке.",
+            "300",
+            "latte art",
+        ),
+        (
+            "Флэт уайт",
+            "Двойной эспрессо и микропенка. Для тех, кто любит покрепче.",
+            "320",
+            "flat white coffee",
+        ),
+        (
+            "Раф ванильный",
+            "Сливки, ванильный сахар и эспрессо — нежный десертный кофе.",
+            "340",
+            "raf coffee vanilla",
+        ),
     ],
     "Напитки": [
         ("Какао", "Горячее какао на молоке с маршмеллоу.", "280", "hot chocolate cup marshmallow"),
-        ("Облепиховый чай", "Согревающий чай с облепихой, апельсином и мёдом.", "260", "sea buckthorn tea"),
-        ("Домашний лимонад", "Лимон, мята и немного тростникового сахара. Подаём со льдом.", "240", "lemonade glass mint"),
+        (
+            "Облепиховый чай",
+            "Согревающий чай с облепихой, апельсином и мёдом.",
+            "260",
+            "sea buckthorn tea",
+        ),
+        (
+            "Домашний лимонад",
+            "Лимон, мята и немного тростникового сахара. Подаём со льдом.",
+            "240",
+            "lemonade glass mint",
+        ),
         ("Апельсиновый фреш", "Свежевыжатый сок, без сахара и воды.", "320", "orange juice glass"),
     ],
     "Завтраки": [
-        ("Сырники со сметаной", "Творожные сырники из фермерского творога, сметана и ягодный соус.", "390", "syrniki cottage cheese pancakes"),
-        ("Овсяная каша с ягодами", "На молоке, с сезонными ягодами и мёдом.", "290", "oatmeal porridge berries"),
-        ("Омлет с томатами", "Три яйца, сливочное масло, черри и зелень.", "350", "omelette tomatoes"),
-        ("Круассан с миндалём", "Слоёный круассан с миндальным кремом, выпекаем каждое утро.", "260", "almond croissant"),
-        ("Авокадо-тост с яйцом", "Хрустящий хлеб, гуакамоле, яйцо пашот и семена чиа.", "420", "avocado toast egg"),
+        (
+            "Сырники со сметаной",
+            "Творожные сырники из фермерского творога, сметана и ягодный соус.",
+            "390",
+            "syrniki cottage cheese pancakes",
+        ),
+        (
+            "Овсяная каша с ягодами",
+            "На молоке, с сезонными ягодами и мёдом.",
+            "290",
+            "oatmeal porridge berries",
+        ),
+        (
+            "Омлет с томатами",
+            "Три яйца, сливочное масло, черри и зелень.",
+            "350",
+            "omelette tomatoes",
+        ),
+        (
+            "Круассан с миндалём",
+            "Слоёный круассан с миндальным кремом, выпекаем каждое утро.",
+            "260",
+            "almond croissant",
+        ),
+        (
+            "Авокадо-тост с яйцом",
+            "Хрустящий хлеб, гуакамоле, яйцо пашот и семена чиа.",
+            "420",
+            "avocado toast egg",
+        ),
     ],
     "Салаты": [
-        ("Цезарь с курицей", "Романо, куриное филе, пармезан, гренки и соус цезарь.", "490", "caesar salad chicken"),
+        (
+            "Цезарь с курицей",
+            "Романо, куриное филе, пармезан, гренки и соус цезарь.",
+            "490",
+            "caesar salad chicken",
+        ),
         ("Греческий", "Свежие овощи, фета, оливки и оливковое масло.", "420", "greek salad feta"),
-        ("С грушей и горгонзолой", "Микс салата, груша, горгонзола, грецкий орех и мёд.", "520", "pear gorgonzola salad"),
+        (
+            "С грушей и горгонзолой",
+            "Микс салата, груша, горгонзола, грецкий орех и мёд.",
+            "520",
+            "pear gorgonzola salad",
+        ),
     ],
     "Супы": [
-        ("Крем-суп из тыквы", "Тыква, сливки, имбирь. Подаём с тыквенными семечками.", "380", "pumpkin soup cream"),
-        ("Борщ с говядиной", "Насыщенный борщ, сметана и пампушка с чесноком.", "420", "borscht soup"),
+        (
+            "Крем-суп из тыквы",
+            "Тыква, сливки, имбирь. Подаём с тыквенными семечками.",
+            "380",
+            "pumpkin soup cream",
+        ),
+        (
+            "Борщ с говядиной",
+            "Насыщенный борщ, сметана и пампушка с чесноком.",
+            "420",
+            "borscht soup",
+        ),
         ("Том-ям", "Острый тайский суп с креветками и кокосовым молоком.", "490", "tom yum soup"),
     ],
     "Горячее": [
-        ("Паста карбонара", "Спагетти, гуанчале, желток, пармезан и чёрный перец.", "590", "pasta carbonara"),
-        ("Куриное филе с пюре", "Филе на гриле, картофельное пюре и сливочный соус.", "540", "chicken mashed potatoes"),
-        ("Стейк из лосося", "Лосось на гриле, брокколи и соус на белом вине.", "790", "salmon steak grilled"),
-        ("Бургер «Фирменный»", "Говяжья котлета, чеддер, карамелизованный лук и соус.", "560", "beef burger"),
+        (
+            "Паста карбонара",
+            "Спагетти, гуанчале, желток, пармезан и чёрный перец.",
+            "590",
+            "pasta carbonara",
+        ),
+        (
+            "Куриное филе с пюре",
+            "Филе на гриле, картофельное пюре и сливочный соус.",
+            "540",
+            "chicken mashed potatoes",
+        ),
+        (
+            "Стейк из лосося",
+            "Лосось на гриле, брокколи и соус на белом вине.",
+            "790",
+            "salmon steak grilled",
+        ),
+        (
+            "Бургер «Фирменный»",
+            "Говяжья котлета, чеддер, карамелизованный лук и соус.",
+            "560",
+            "beef burger",
+        ),
     ],
     "Десерты": [
-        ("Чизкейк Нью-Йорк", "Плотный сливочный чизкейк на песочной основе.", "390", "new york cheesecake"),
-        ("Тирамису", "Савоярди, маскарпоне и эспрессо. Готовим по классическому рецепту.", "420", "tiramisu"),
+        (
+            "Чизкейк Нью-Йорк",
+            "Плотный сливочный чизкейк на песочной основе.",
+            "390",
+            "new york cheesecake",
+        ),
+        (
+            "Тирамису",
+            "Савоярди, маскарпоне и эспрессо. Готовим по классическому рецепту.",
+            "420",
+            "tiramisu",
+        ),
         ("Медовик", "Двенадцать тонких коржей и сметанный крем.", "350", "honey cake medovik"),
-        ("Шоколадный фондан", "Тёплый шоколадный бисквит с жидким центром и мороженым.", "450", "chocolate fondant"),
+        (
+            "Шоколадный фондан",
+            "Тёплый шоколадный бисквит с жидким центром и мороженым.",
+            "450",
+            "chocolate fondant",
+        ),
     ],
 }
 
@@ -104,7 +223,9 @@ class Command(BaseCommand):
     help = "Заполняет базу демо-данными кафе"
 
     def add_arguments(self, parser):
-        parser.add_argument("--reset", action="store_true", help="Очистить данные перед заполнением")
+        parser.add_argument(
+            "--reset", action="store_true", help="Очистить данные перед заполнением"
+        )
         parser.add_argument("--no-images", action="store_true", help="Не скачивать фотографии")
 
     def handle(self, *args, **options):
@@ -117,8 +238,13 @@ class Command(BaseCommand):
             Dish.objects.all().delete()
             Category.objects.all().delete()
 
-        admin = self._user("admin@cafe.ru", "admin12345", "Администратор кафе", "+7 900 000-00-01", "admin", True)
-        client = self._user("client@cafe.ru", "client12345", "Иван Петров", "+7 900 000-00-02", "client")
+        # Пользователь создаётся ради побочного эффекта — переменная не нужна
+        self._user(
+            "admin@cafe.ru", "admin12345", "Администратор кафе", "+7 900 000-00-01", "admin", True
+        )
+        client = self._user(
+            "client@cafe.ru", "client12345", "Иван Петров", "+7 900 000-00-02", "client"
+        )
         users = [client] + [
             self._user(email, "client12345", name, phone, "client")
             for name, email, phone in CLIENTS
@@ -127,7 +253,9 @@ class Command(BaseCommand):
         credits = []
         dishes = []
         for cat_index, (cat_name, items) in enumerate(CATEGORIES.items(), start=1):
-            category, _ = Category.objects.get_or_create(name=cat_name, defaults={"is_active": True})
+            category, _ = Category.objects.get_or_create(
+                name=cat_name, defaults={"is_active": True}
+            )
             for dish_index, (name, description, price, query) in enumerate(items, start=1):
                 dish, created = Dish.objects.get_or_create(
                     name=name,
@@ -145,7 +273,9 @@ class Command(BaseCommand):
                     dish.save()
                 dishes.append(dish)
                 if not options["no_images"] and not dish.image:
-                    info = self._fetch_food_photo(query, dish.name, f"dish_{cat_index}_{dish_index}")
+                    info = self._fetch_food_photo(
+                        query, dish.name, f"dish_{cat_index}_{dish_index}"
+                    )
                     if info:
                         dish.image.save(info["filename"], ContentFile(info["content"]), save=True)
                         credits.append(info["credit"])
@@ -186,17 +316,19 @@ class Command(BaseCommand):
 
     def _fetch_food_photo(self, query, dish_name, slug):
         try:
-            data = self._api({
-                "action": "query",
-                "format": "json",
-                "generator": "search",
-                "gsrsearch": f"filetype:bitmap {query}",
-                "gsrnamespace": "6",
-                "gsrlimit": "8",
-                "prop": "imageinfo",
-                "iiprop": "url|mime|size|extmetadata",
-                "iiurlwidth": "1000",
-            })
+            data = self._api(
+                {
+                    "action": "query",
+                    "format": "json",
+                    "generator": "search",
+                    "gsrsearch": f"filetype:bitmap {query}",
+                    "gsrnamespace": "6",
+                    "gsrlimit": "8",
+                    "prop": "imageinfo",
+                    "iiprop": "url|mime|size|extmetadata",
+                    "iiurlwidth": "1000",
+                }
+            )
             pages = list(data.get("query", {}).get("pages", {}).values())
             for page in pages:
                 info = (page.get("imageinfo") or [{}])[0]
@@ -280,9 +412,7 @@ class Command(BaseCommand):
                     status = random.choice(statuses_recent + ["completed"])
                     hour = random.randint(max(0, now.hour - 4), now.hour)
                 else:
-                    status = random.choices(
-                        ["completed", "cancelled"], weights=[92, 8], k=1
-                    )[0]
+                    status = random.choices(["completed", "cancelled"], weights=[92, 8], k=1)[0]
                     hour = random.randint(9, 22)
 
                 day = (now - timedelta(days=day_offset)).replace(

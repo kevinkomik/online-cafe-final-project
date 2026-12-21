@@ -6,6 +6,7 @@
 Источник — Wikimedia Commons (CC). Скрипт пробует несколько поисковых
 запросов на блюдо и берёт первый подходящий кадр.
 """
+
 import io
 import json
 import ssl
@@ -68,17 +69,19 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(f"Обновлено фото: {fixed}"))
 
     def _api(self, query):
-        url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({
-            "action": "query",
-            "format": "json",
-            "generator": "search",
-            "gsrsearch": f"filetype:bitmap {query}",
-            "gsrnamespace": "6",
-            "gsrlimit": "8",
-            "prop": "imageinfo",
-            "iiprop": "url|mime|size",
-            "iiurlwidth": "1000",
-        })
+        url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode(
+            {
+                "action": "query",
+                "format": "json",
+                "generator": "search",
+                "gsrsearch": f"filetype:bitmap {query}",
+                "gsrnamespace": "6",
+                "gsrlimit": "8",
+                "prop": "imageinfo",
+                "iiprop": "url|mime|size",
+                "iiurlwidth": "1000",
+            }
+        )
         with urllib.request.urlopen(
             urllib.request.Request(url, headers=HEADERS), timeout=30, context=CTX
         ) as resp:
@@ -102,7 +105,8 @@ class Command(BaseCommand):
                         continue
                     with urllib.request.urlopen(
                         urllib.request.Request(thumb, headers=HEADERS),
-                        timeout=45, context=CTX,
+                        timeout=45,
+                        context=CTX,
                     ) as resp:
                         raw = resp.read()
                     if len(raw) < 25_000:

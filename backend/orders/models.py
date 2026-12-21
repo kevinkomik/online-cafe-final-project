@@ -28,14 +28,18 @@ class Order(models.Model):
     }
 
     user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, verbose_name="Клиент", on_delete=models.PROTECT,
+        settings.AUTH_USER_MODEL,
+        verbose_name="Клиент",
+        on_delete=models.PROTECT,
         related_name="orders",
     )
     status = models.CharField(
         "Статус", max_length=20, choices=Status.choices, default=Status.NEW, db_index=True
     )
     delivery_type = models.CharField(
-        "Тип получения", max_length=10, choices=DeliveryType.choices,
+        "Тип получения",
+        max_length=10,
+        choices=DeliveryType.choices,
         default=DeliveryType.PICKUP,
     )
     address = models.CharField("Адрес доставки", max_length=255, blank=True)
@@ -76,9 +80,7 @@ class OrderItem(models.Model):
         "menu.Dish", verbose_name="Блюдо", on_delete=models.PROTECT, related_name="order_items"
     )
     quantity = models.PositiveIntegerField("Количество", default=1)
-    price_at_order = models.DecimalField(
-        "Цена на момент заказа", max_digits=10, decimal_places=2
-    )
+    price_at_order = models.DecimalField("Цена на момент заказа", max_digits=10, decimal_places=2)
 
     class Meta:
         verbose_name = "Позиция заказа"
@@ -147,12 +149,9 @@ class PromoCode(models.Model):
             return False
         if not (self.valid_from <= moment <= self.valid_until):
             return False
-        if self.max_uses is not None and self.used_count >= self.max_uses:
-            return False
-        return True
+        # Лимит не задан — значит, ограничения по числу применений нет
+        return self.max_uses is None or self.used_count < self.max_uses
 
     def discount_for(self, amount: Decimal) -> Decimal:
         """Считает скидку в рублях, округляя до копеек."""
-        return (Decimal(amount) * self.discount_percent / Decimal("100")).quantize(
-            Decimal("0.01")
-        )
+        return (Decimal(amount) * self.discount_percent / Decimal("100")).quantize(Decimal("0.01"))

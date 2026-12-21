@@ -4,6 +4,7 @@
 (он в .gitignore) и в контейнер не монтируется, поэтому здесь используется
 временный каталог: ``FRONTEND_DIST`` подменяется через ``override_settings``.
 """
+
 from __future__ import annotations
 
 import shutil
@@ -136,9 +137,7 @@ class FrontendServingTests(TestCase):
         response = self.client.get("/assets/index-abc123.js")
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            response["Cache-Control"], "public, max-age=31536000, immutable"
-        )
+        self.assertEqual(response["Cache-Control"], "public, max-age=31536000, immutable")
         self.assertIn(b"console.log('app');", b"".join(response.streaming_content))
 
     def test_dist_static_files_are_served_with_short_cache(self):

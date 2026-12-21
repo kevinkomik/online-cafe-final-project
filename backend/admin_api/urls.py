@@ -21,6 +21,8 @@ urlpatterns = [
     path("orders/", AdminOrderListView.as_view(), name="admin-orders"),
     path("orders/<int:pk>/status/", AdminOrderStatusView.as_view(), name="admin-order-status"),
     path("reviews/", AdminReviewListView.as_view(), name="admin-reviews"),
-    path("reviews/<int:pk>/approve/", AdminReviewApproveView.as_view(), name="admin-review-approve"),
+    path(
+        "reviews/<int:pk>/approve/", AdminReviewApproveView.as_view(), name="admin-review-approve"
+    ),
     path("stats/", StatsView.as_view(), name="admin-stats"),
 ]

@@ -14,9 +14,7 @@ class ReviewCreateView(generics.CreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         review = serializer.save()
-        return Response(
-            ReviewSerializer(review).data, status=status.HTTP_201_CREATED
-        )
+        return Response(ReviewSerializer(review).data, status=status.HTTP_201_CREATED)
 
 
 class DishReviewListView(generics.ListAPIView):
@@ -29,6 +27,6 @@ class DishReviewListView(generics.ListAPIView):
         # self.kwargs["pk"] там отсутствует — отдаём пустой queryset.
         if getattr(self, "swagger_fake_view", False):
             return Review.objects.none()
-        return Review.objects.filter(
-            dish_id=self.kwargs["pk"], is_approved=True
-        ).select_related("user", "dish", "order")
+        return Review.objects.filter(dish_id=self.kwargs["pk"], is_approved=True).select_related(
+            "user", "dish", "order"
+        )

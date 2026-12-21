@@ -28,7 +28,9 @@ class AdminCategoryViewSet(viewsets.ModelViewSet):
         category = self.get_object()
         if category.dishes.exists():
             return Response(
-                {"detail": "Нельзя удалить категорию, в которой есть блюда. Сначала перенесите или удалите их."},
+                {
+                    "detail": "Нельзя удалить категорию, в которой есть блюда. Сначала перенесите или удалите их."
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return super().destroy(request, *args, **kwargs)
@@ -39,9 +41,11 @@ class AdminDishViewSet(viewsets.ModelViewSet):
     pagination_class = None
 
     def get_queryset(self):
-        qs = Dish.objects.select_related("category").annotate(
-            reviews_count=Count("reviews", filter=Q(reviews__is_approved=True))
-        ).order_by("id")
+        qs = (
+            Dish.objects.select_related("category")
+            .annotate(reviews_count=Count("reviews", filter=Q(reviews__is_approved=True)))
+            .order_by("id")
+        )
 
         category = self.request.query_params.get("category")
         if category:
@@ -60,7 +64,9 @@ class AdminDishViewSet(viewsets.ModelViewSet):
         dish = self.get_object()
         if dish.order_items.exists():
             return Response(
-                {"detail": "Блюдо есть в истории заказов — удаление запрещено. Снимите его с продажи (is_available)."},
+                {
+                    "detail": "Блюдо есть в истории заказов — удаление запрещено. Снимите его с продажи (is_available)."
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return super().destroy(request, *args, **kwargs)
@@ -75,7 +81,11 @@ class AdminOrderListView(APIView):
     permission_classes = [IsAdminRole]
 
     def get(self, request):
-        qs = Order.objects.select_related("user").prefetch_related("items__dish").order_by("-created_at")
+        qs = (
+            Order.objects.select_related("user")
+            .prefetch_related("items__dish")
+            .order_by("-created_at")
+        )
         status_param = request.query_params.get("status")
         if status_param:
             qs = qs.filter(status=status_param)
@@ -108,7 +118,9 @@ class AdminOrderStatusView(APIView):
         new_status = request.data.get("status")
         valid = dict(Order.Status.choices)
         if new_status not in valid:
-            return Response({"status": ["Недопустимый статус."]}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(
+                {"status": ["Недопустимый статус."]}, status=status.HTTP_400_BAD_REQUEST
+            )
 
         if new_status == order.status:
             return Response(OrderSerializer(order, context={"request": request}).data)

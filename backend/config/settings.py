@@ -1,11 +1,11 @@
-from pathlib import Path
 import os
 from datetime import timedelta
+from pathlib import Path
 
 from dotenv import load_dotenv
 
-BASE_DIR = Path(__file__).resolve().parent.parent          # .../backend
-PROJECT_ROOT = BASE_DIR.parent                              # .../cafe
+BASE_DIR = Path(__file__).resolve().parent.parent  # .../backend
+PROJECT_ROOT = BASE_DIR.parent  # .../cafe
 FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
 
 load_dotenv(BASE_DIR / ".env")
@@ -95,8 +95,10 @@ AUTH_USER_MODEL = "accounts.User"
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
-     "OPTIONS": {"min_length": 8}},
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 8},
+    },
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]

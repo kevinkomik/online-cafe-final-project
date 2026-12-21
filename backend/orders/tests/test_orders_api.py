@@ -1,4 +1,5 @@
 """Тесты API заказов: расчёт суммы, снимок цены, правила домена."""
+
 from decimal import Decimal
 
 from rest_framework import status
@@ -35,9 +36,7 @@ class OrderApiTestCase(APITestCase):
 
 class OrderCreationTests(OrderApiTestCase):
     def test_create_pickup_order_recomputes_totals_server_side(self):
-        response = self.post_order(
-            self.payload([{"dish_id": self.latte.id, "quantity": 2}])
-        )
+        response = self.post_order(self.payload([{"dish_id": self.latte.id, "quantity": 2}]))
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertEqual(response.data["status"], "new")
@@ -55,10 +54,14 @@ class OrderCreationTests(OrderApiTestCase):
         self.assertEqual(item["sum"], "560.00")
 
     def test_create_order_sums_several_dishes(self):
-        response = self.post_order(self.payload([
-            {"dish_id": self.latte.id, "quantity": 2},       # 560
-            {"dish_id": self.espresso.id, "quantity": 1},    # 190
-        ]))
+        response = self.post_order(
+            self.payload(
+                [
+                    {"dish_id": self.latte.id, "quantity": 2},  # 560
+                    {"dish_id": self.espresso.id, "quantity": 1},  # 190
+                ]
+            )
+        )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertEqual(response.data["total_price"], "750.00")
@@ -66,11 +69,13 @@ class OrderCreationTests(OrderApiTestCase):
         self.assertEqual(len(response.data["items"]), 2)
 
     def test_delivery_adds_delivery_price_and_keeps_items_price(self):
-        response = self.post_order(self.payload(
-            [{"dish_id": self.latte.id, "quantity": 2}],
-            delivery_type="delivery",
-            address="ул. Ленина, 5, кв. 10",
-        ))
+        response = self.post_order(
+            self.payload(
+                [{"dish_id": self.latte.id, "quantity": 2}],
+                delivery_type="delivery",
+                address="ул. Ленина, 5, кв. 10",
+            )
+        )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertEqual(response.data["delivery_price"], "199.00")
@@ -98,9 +103,7 @@ class OrderPriceSnapshotTests(OrderApiTestCase):
 
     def setUp(self):
         super().setUp()
-        response = self.post_order(
-            self.payload([{"dish_id": self.latte.id, "quantity": 2}])
-        )
+        response = self.post_order(self.payload([{"dish_id": self.latte.id, "quantity": 2}]))
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.order_id = response.data["id"]
         self.created_total = response.data["total_price"]
@@ -123,9 +126,7 @@ class OrderPriceSnapshotTests(OrderApiTestCase):
         self.latte.price = Decimal("300.00")
         self.latte.save(update_fields=["price"])
 
-        response = self.post_order(
-            self.payload([{"dish_id": self.latte.id, "quantity": 1}])
-        )
+        response = self.post_order(self.payload([{"dish_id": self.latte.id, "quantity": 1}]))
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertEqual(response.data["total_price"], "300.00")
@@ -136,13 +137,19 @@ class OrderPriceSnapshotTests(OrderApiTestCase):
 
     def test_client_supplied_price_is_ignored(self):
         """Цену назначает сервер: поля цены из запроса не принимаются."""
-        response = self.post_order(self.payload([{
-            "dish_id": self.latte.id,
-            "quantity": 1,
-            "price": "0.01",
-            "price_at_order": "0.01",
-            "sum": "0.01",
-        }]))
+        response = self.post_order(
+            self.payload(
+                [
+                    {
+                        "dish_id": self.latte.id,
+                        "quantity": 1,
+                        "price": "0.01",
+                        "price_at_order": "0.01",
+                        "sum": "0.01",
+                    }
+                ]
+            )
+        )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertEqual(response.data["total_price"], "280.00")
@@ -158,46 +165,48 @@ class OrderValidationTests(OrderApiTestCase):
         self.assertFalse(Order.objects.exists())
 
     def test_delivery_requires_address(self):
-        response = self.post_order(self.payload(
-            [{"dish_id": self.latte.id, "quantity": 1}],
-            delivery_type="delivery",
-            address="",
-        ))
+        response = self.post_order(
+            self.payload(
+                [{"dish_id": self.latte.id, "quantity": 1}],
+                delivery_type="delivery",
+                address="",
+            )
+        )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("address", response.data)
         self.assertFalse(Order.objects.exists())
 
     def test_delivery_with_blank_spaces_address_is_rejected(self):
-        response = self.post_order(self.payload(
-            [{"dish_id": self.latte.id, "quantity": 1}],
-            delivery_type="delivery",
-            address="    ",
-        ))
+        response = self.post_order(
+            self.payload(
+                [{"dish_id": self.latte.id, "quantity": 1}],
+                delivery_type="delivery",
+                address="    ",
+            )
+        )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("address", response.data)
 
     def test_pickup_does_not_require_address(self):
-        response = self.post_order(
-            self.payload([{"dish_id": self.latte.id, "quantity": 1}])
-        )
+        response = self.post_order(self.payload([{"dish_id": self.latte.id, "quantity": 1}]))
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertEqual(response.data["address"], "")
 
     def test_phone_must_have_at_least_10_digits(self):
-        response = self.post_order(self.payload(
-            [{"dish_id": self.latte.id, "quantity": 1}], phone="123"
-        ))
+        response = self.post_order(
+            self.payload([{"dish_id": self.latte.id, "quantity": 1}], phone="123")
+        )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("phone", response.data)
 
     def test_invalid_delivery_type_is_rejected(self):
-        response = self.post_order(self.payload(
-            [{"dish_id": self.latte.id, "quantity": 1}], delivery_type="teleport"
-        ))
+        response = self.post_order(
+            self.payload([{"dish_id": self.latte.id, "quantity": 1}], delivery_type="teleport")
+        )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("delivery_type", response.data)
@@ -207,9 +216,7 @@ class OrderDomainRulesTests(OrderApiTestCase):
     """Наличие блюда и количество проверяет сервер, а не клиент."""
 
     def test_unavailable_dish_is_rejected_by_server(self):
-        response = self.post_order(
-            self.payload([{"dish_id": self.sold_out.id, "quantity": 1}])
-        )
+        response = self.post_order(self.payload([{"dish_id": self.sold_out.id, "quantity": 1}]))
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("items", response.data)
@@ -218,11 +225,17 @@ class OrderDomainRulesTests(OrderApiTestCase):
 
     def test_client_flag_is_available_does_not_bypass_check(self):
         """Клиент не может «подтвердить» наличие блюда, прислав свой флаг."""
-        response = self.post_order(self.payload([{
-            "dish_id": self.sold_out.id,
-            "quantity": 1,
-            "is_available": True,
-        }]))
+        response = self.post_order(
+            self.payload(
+                [
+                    {
+                        "dish_id": self.sold_out.id,
+                        "quantity": 1,
+                        "is_available": True,
+                    }
+                ]
+            )
+        )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(Order.objects.exists())
@@ -234,9 +247,7 @@ class OrderDomainRulesTests(OrderApiTestCase):
         self.assertIn("items", response.data)
 
     def test_single_item_quantity_above_limit_is_rejected(self):
-        response = self.post_order(
-            self.payload([{"dish_id": self.latte.id, "quantity": 51}])
-        )
+        response = self.post_order(self.payload([{"dish_id": self.latte.id, "quantity": 51}]))
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("items", response.data)
@@ -244,20 +255,28 @@ class OrderDomainRulesTests(OrderApiTestCase):
 
     def test_merged_quantity_above_limit_is_rejected(self):
         """Дубли одного блюда складываются до проверки лимита (30 + 30 = 60 > 50)."""
-        response = self.post_order(self.payload([
-            {"dish_id": self.latte.id, "quantity": 30},
-            {"dish_id": self.latte.id, "quantity": 30},
-        ]))
+        response = self.post_order(
+            self.payload(
+                [
+                    {"dish_id": self.latte.id, "quantity": 30},
+                    {"dish_id": self.latte.id, "quantity": 30},
+                ]
+            )
+        )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("items", response.data)
         self.assertFalse(Order.objects.exists())
 
     def test_duplicate_dishes_are_merged_into_single_position(self):
-        response = self.post_order(self.payload([
-            {"dish_id": self.latte.id, "quantity": 1},
-            {"dish_id": self.latte.id, "quantity": 2},
-        ]))
+        response = self.post_order(
+            self.payload(
+                [
+                    {"dish_id": self.latte.id, "quantity": 1},
+                    {"dish_id": self.latte.id, "quantity": 2},
+                ]
+            )
+        )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertEqual(len(response.data["items"]), 1)
@@ -266,16 +285,12 @@ class OrderDomainRulesTests(OrderApiTestCase):
         self.assertEqual(OrderItem.objects.count(), 1)
 
     def test_zero_quantity_is_rejected(self):
-        response = self.post_order(
-            self.payload([{"dish_id": self.latte.id, "quantity": 0}])
-        )
+        response = self.post_order(self.payload([{"dish_id": self.latte.id, "quantity": 0}]))
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_quantity_boundary_of_50_is_accepted(self):
-        response = self.post_order(
-            self.payload([{"dish_id": self.latte.id, "quantity": 50}])
-        )
+        response = self.post_order(self.payload([{"dish_id": self.latte.id, "quantity": 50}]))
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertEqual(response.data["total_price"], "14000.00")
@@ -295,8 +310,11 @@ class OrderCancellationTests(OrderApiTestCase):
 
     def test_cannot_cancel_order_that_is_already_accepted(self):
         order = Order.objects.create(
-            user=self.user, status=Order.Status.ACCEPTED, phone="+79990001122",
-            delivery_type=Order.DeliveryType.PICKUP, total_price=Decimal("0"),
+            user=self.user,
+            status=Order.Status.ACCEPTED,
+            phone="+79990001122",
+            delivery_type=Order.DeliveryType.PICKUP,
+            total_price=Decimal("0"),
         )
 
         response = self.client.post(

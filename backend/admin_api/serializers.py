@@ -1,10 +1,9 @@
 from rest_framework import serializers
 
-from menu.models import Category, Dish
+from menu.models import Category
 from menu.serializers import DishSerializer, DishWriteSerializer
 from orders.models import Order
 from orders.serializers import OrderSerializer
-from reviews.models import Review
 from reviews.serializers import ReviewSerializer
 
 

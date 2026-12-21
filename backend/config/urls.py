@@ -19,10 +19,10 @@ def spa_index(request):
     """Отдаёт собранное React-приложение (frontend/dist/index.html)."""
     index = Path(settings.FRONTEND_DIST) / "index.html"
     if not index.exists():
-        raise Http404(
-            "Фронтенд не собран. Выполните: cd frontend && pnpm install && pnpm build"
-        )
-    response = FileResponse(open(index, "rb"), content_type="text/html")
+        raise Http404("Фронтенд не собран. Выполните: cd frontend && pnpm install && pnpm build")
+    # FileResponse сам закрывает переданный файл, поэтому open() без with —
+    # это не утечка дескриптора (ruff: SIM115)
+    response = FileResponse(open(index, "rb"), content_type="text/html")  # noqa: SIM115
     # index.html нельзя кешировать: после пересборки меняются имена ассетов
     response["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     response["Pragma"] = "no-cache"

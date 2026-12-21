@@ -1,4 +1,5 @@
 """Тесты аналитики: админский доступ и корректность агрегатов."""
+
 from datetime import timedelta
 from decimal import Decimal
 
@@ -77,9 +78,7 @@ class StatsContentTests(APITestCase):
 
     def test_cancelled_orders_are_excluded(self):
         make_order(user=self.user, items=[(self.latte, 1)], status=Order.Status.COMPLETED)
-        make_order(
-            user=self.other, items=[(self.latte, 5)], status=Order.Status.CANCELLED
-        )
+        make_order(user=self.other, items=[(self.latte, 5)], status=Order.Status.CANCELLED)
 
         data = self.stats()
 
@@ -88,7 +87,8 @@ class StatsContentTests(APITestCase):
 
     def test_delivery_price_is_included_in_revenue(self):
         make_order(
-            user=self.user, items=[(self.latte, 1)],
+            user=self.user,
+            items=[(self.latte, 1)],
             delivery_type=Order.DeliveryType.DELIVERY,
             address="ул. Ленина, 5",
             status=Order.Status.COMPLETED,
@@ -102,9 +102,7 @@ class StatsContentTests(APITestCase):
 
     def test_top_dishes_use_snapshot_price(self):
         """Выручка в топе считается по `price_at_order`, а не по текущему прайсу."""
-        order = make_order(
-            user=self.user, items=[(self.latte, 2)], status=Order.Status.COMPLETED
-        )
+        order = make_order(user=self.user, items=[(self.latte, 2)], status=Order.Status.COMPLETED)
         # цена блюда меняется уже после заказа
         self.latte.price = Decimal("999.00")
         self.latte.save(update_fields=["price"])
@@ -145,9 +143,7 @@ class StatsContentTests(APITestCase):
 
     def test_orders_of_other_days_are_not_counted(self):
         old = make_order(user=self.user, items=[(self.latte, 1)], status=Order.Status.COMPLETED)
-        Order.objects.filter(pk=old.pk).update(
-            created_at=timezone.now() - timedelta(days=10)
-        )
+        Order.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=10))
 
         data = self.stats()
 

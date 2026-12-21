@@ -1,4 +1,5 @@
 """Тесты публичного API меню: категории, фильтры, поиск, сортировка."""
+
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -24,19 +25,28 @@ class MenuApiTestCase(APITestCase):
         cls.hidden = make_category(name="Архив", is_active=False)
 
         cls.latte = make_dish(
-            category=cls.coffee, name="Латте", price="280.00",
+            category=cls.coffee,
+            name="Латте",
+            price="280.00",
             description="Мягкий кофе с молоком",
         )
         cls.espresso = make_dish(
-            category=cls.coffee, name="Эспрессо", price="190.00",
+            category=cls.coffee,
+            name="Эспрессо",
+            price="190.00",
             description="Классический двойной эспрессо",
         )
         cls.cappuccino = make_dish(
-            category=cls.coffee, name="Капучино", price="320.00",
-            description="Бархатная молочная пенка", is_available=False,
+            category=cls.coffee,
+            name="Капучино",
+            price="320.00",
+            description="Бархатная молочная пенка",
+            is_available=False,
         )
         cls.sea_buckthorn = make_dish(
-            category=cls.drinks, name="Облепиховый чай", price="260.00",
+            category=cls.drinks,
+            name="Облепиховый чай",
+            price="260.00",
             description="Согревающий чай с облепихой",
         )
         cls.archived_dish = make_dish(category=cls.hidden, name="Старое блюдо", price="100.00")
@@ -75,9 +85,7 @@ class DishFilterTests(MenuApiTestCase):
         response = self.client.get(DISHES_URL, {"category": self.coffee.id})
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(
-            sorted(self.names(response)), sorted(["Латте", "Эспрессо", "Капучино"])
-        )
+        self.assertEqual(sorted(self.names(response)), sorted(["Латте", "Эспрессо", "Капучино"]))
         for dish in response.data:
             self.assertEqual(dish["category"], self.coffee.id)
 
@@ -111,9 +119,7 @@ class DishFilterTests(MenuApiTestCase):
     def test_filter_by_price_range(self):
         response = self.client.get(DISHES_URL, {"min_price": "200", "max_price": "300"})
 
-        self.assertEqual(
-            sorted(self.names(response)), sorted(["Латте", "Облепиховый чай"])
-        )
+        self.assertEqual(sorted(self.names(response)), sorted(["Латте", "Облепиховый чай"]))
 
     def test_filter_by_min_price_only(self):
         response = self.client.get(DISHES_URL, {"min_price": "300"})
@@ -121,9 +127,7 @@ class DishFilterTests(MenuApiTestCase):
         self.assertEqual(sorted(self.names(response)), sorted(["Капучино"]))
 
     def test_search_and_price_filter_are_combined(self):
-        response = self.client.get(
-            DISHES_URL, {"search": "кофе", "max_price": "200"}
-        )
+        response = self.client.get(DISHES_URL, {"search": "кофе", "max_price": "200"})
 
         # «Мягкий кофе с молоком» — Латте, но его цена 280 > 200
         self.assertEqual(response.data, [])
@@ -200,17 +204,16 @@ class DishRatingOrderingTests(MenuApiTestCase):
         rater_b = make_user(email="rater-b@test.ru")
         # У «Эспрессо» рейтинг выше, чем у «Латте»; «Капучино» и «Облепиховый
         # чай» остаются вообще без одобренных отзывов (rating = NULL).
-        make_review(rater_a, self.espresso, make_order(user=rater_a), rating=5,
-                    is_approved=True)
-        make_review(rater_b, self.latte, make_order(user=rater_b), rating=2,
-                    is_approved=True)
+        make_review(rater_a, self.espresso, make_order(user=rater_a), rating=5, is_approved=True)
+        make_review(rater_b, self.latte, make_order(user=rater_b), rating=2, is_approved=True)
 
     def test_best_rated_dish_comes_first(self):
         response = self.client.get(DISHES_URL, {"ordering": "-rating"})
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(
-            self.names(response)[:2], ["Эспрессо", "Латте"],
+            self.names(response)[:2],
+            ["Эспрессо", "Латте"],
             "«По рейтингу» должно начинаться с блюда 5.0, затем 2.0",
         )
         self.assertEqual(response.data[0]["rating"], 5.0)
@@ -229,7 +232,8 @@ class DishRatingOrderingTests(MenuApiTestCase):
         response = self.client.get(DISHES_URL, {"ordering": "rating"})
 
         self.assertEqual(
-            self.names(response)[:2], ["Латте", "Эспрессо"],
+            self.names(response)[:2],
+            ["Латте", "Эспрессо"],
             "сортировка по возрастанию рейтинга: 2.0 затем 5.0",
         )
 

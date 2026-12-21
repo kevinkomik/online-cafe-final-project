@@ -1,4 +1,5 @@
 """Тесты админского API: CRUD меню, статусы заказов, модерация отзывов."""
+
 from decimal import Decimal
 
 from rest_framework import status
@@ -39,7 +40,9 @@ class AdminCategoryTests(AdminApiTestCase):
 
     def test_admin_can_create_category(self):
         response = self.client.post(
-            "/api/admin/categories/", {"name": "Десерты"}, format="json",
+            "/api/admin/categories/",
+            {"name": "Десерты"},
+            format="json",
             **bearer(self.admin),
         )
 
@@ -49,7 +52,9 @@ class AdminCategoryTests(AdminApiTestCase):
 
     def test_category_name_must_be_unique(self):
         response = self.client.post(
-            "/api/admin/categories/", {"name": "кофе"}, format="json",
+            "/api/admin/categories/",
+            {"name": "кофе"},
+            format="json",
             **bearer(self.admin),
         )
 
@@ -59,7 +64,9 @@ class AdminCategoryTests(AdminApiTestCase):
 
     def test_blank_category_name_is_rejected(self):
         response = self.client.post(
-            "/api/admin/categories/", {"name": "   "}, format="json",
+            "/api/admin/categories/",
+            {"name": "   "},
+            format="json",
             **bearer(self.admin),
         )
 
@@ -78,9 +85,7 @@ class AdminCategoryTests(AdminApiTestCase):
     def test_empty_category_can_be_deleted(self):
         empty = make_category(name="Пустая")
 
-        response = self.client.delete(
-            f"/api/admin/categories/{empty.id}/", **bearer(self.admin)
-        )
+        response = self.client.delete(f"/api/admin/categories/{empty.id}/", **bearer(self.admin))
 
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(Category.objects.filter(pk=empty.id).exists())
@@ -90,9 +95,15 @@ class AdminDishTests(AdminApiTestCase):
     def test_admin_can_create_dish(self):
         response = self.client.post(
             "/api/admin/dishes/",
-            {"name": "Флэт уайт", "description": "Покрепче", "price": "320.00",
-             "category": self.category.id, "is_available": True},
-            format="json", **bearer(self.admin),
+            {
+                "name": "Флэт уайт",
+                "description": "Покрепче",
+                "price": "320.00",
+                "category": self.category.id,
+                "is_available": True,
+            },
+            format="json",
+            **bearer(self.admin),
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
@@ -106,7 +117,9 @@ class AdminDishTests(AdminApiTestCase):
     def test_admin_can_toggle_availability(self):
         response = self.client.patch(
             f"/api/admin/dishes/{self.espresso.id}/",
-            {"is_available": False}, format="json", **bearer(self.admin),
+            {"is_available": False},
+            format="json",
+            **bearer(self.admin),
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
@@ -118,7 +131,9 @@ class AdminDishTests(AdminApiTestCase):
     def test_admin_can_change_price(self):
         response = self.client.patch(
             f"/api/admin/dishes/{self.espresso.id}/",
-            {"price": "210.00"}, format="json", **bearer(self.admin),
+            {"price": "210.00"},
+            format="json",
+            **bearer(self.admin),
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
@@ -128,9 +143,7 @@ class AdminDishTests(AdminApiTestCase):
     def test_cannot_delete_dish_that_is_in_order_history(self):
         make_order(user=self.user, items=[(self.latte, 1)])
 
-        response = self.client.delete(
-            f"/api/admin/dishes/{self.latte.id}/", **bearer(self.admin)
-        )
+        response = self.client.delete(f"/api/admin/dishes/{self.latte.id}/", **bearer(self.admin))
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("detail", response.data)
@@ -145,9 +158,7 @@ class AdminDishTests(AdminApiTestCase):
         self.assertFalse(Dish.objects.filter(pk=self.espresso.id).exists())
 
     def test_admin_dish_list_supports_search(self):
-        response = self.client.get(
-            "/api/admin/dishes/", {"search": "латт"}, **bearer(self.admin)
-        )
+        response = self.client.get("/api/admin/dishes/", {"search": "латт"}, **bearer(self.admin))
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual([row["name"] for row in response.data], ["Латте"])
@@ -177,9 +188,7 @@ class AdminOrderTests(AdminApiTestCase):
         self.assertIn("user_name", row)
 
     def test_admin_order_list_filters_by_status(self):
-        accepted = make_order(
-            user=self.user, items=[(self.latte, 1)], status=Order.Status.ACCEPTED
-        )
+        accepted = make_order(user=self.user, items=[(self.latte, 1)], status=Order.Status.ACCEPTED)
 
         response = self.client.get(
             "/api/admin/orders/", {"status": "accepted"}, **bearer(self.admin)
@@ -191,8 +200,10 @@ class AdminOrderTests(AdminApiTestCase):
 
     def test_admin_order_list_filters_by_delivery_type(self):
         delivery = make_order(
-            user=self.user, items=[(self.latte, 1)],
-            delivery_type=Order.DeliveryType.DELIVERY, address="ул. Ленина, 5",
+            user=self.user,
+            items=[(self.latte, 1)],
+            delivery_type=Order.DeliveryType.DELIVERY,
+            address="ул. Ленина, 5",
         )
 
         response = self.client.get(
@@ -212,7 +223,9 @@ class AdminOrderTests(AdminApiTestCase):
     def test_valid_status_transition_is_applied(self):
         response = self.client.patch(
             f"/api/admin/orders/{self.order.id}/status/",
-            {"status": "accepted"}, format="json", **bearer(self.admin),
+            {"status": "accepted"},
+            format="json",
+            **bearer(self.admin),
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
@@ -225,7 +238,9 @@ class AdminOrderTests(AdminApiTestCase):
             with self.subTest(status=new_status):
                 response = self.client.patch(
                     f"/api/admin/orders/{self.order.id}/status/",
-                    {"status": new_status}, format="json", **bearer(self.admin),
+                    {"status": new_status},
+                    format="json",
+                    **bearer(self.admin),
                 )
                 self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
 
@@ -235,7 +250,9 @@ class AdminOrderTests(AdminApiTestCase):
     def test_skipping_status_is_rejected(self):
         response = self.client.patch(
             f"/api/admin/orders/{self.order.id}/status/",
-            {"status": "completed"}, format="json", **bearer(self.admin),
+            {"status": "completed"},
+            format="json",
+            **bearer(self.admin),
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
@@ -249,7 +266,9 @@ class AdminOrderTests(AdminApiTestCase):
 
         response = self.client.patch(
             f"/api/admin/orders/{self.order.id}/status/",
-            {"status": "cancelled"}, format="json", **bearer(self.admin),
+            {"status": "cancelled"},
+            format="json",
+            **bearer(self.admin),
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
@@ -257,7 +276,9 @@ class AdminOrderTests(AdminApiTestCase):
     def test_repeating_current_status_is_idempotent(self):
         response = self.client.patch(
             f"/api/admin/orders/{self.order.id}/status/",
-            {"status": "new"}, format="json", **bearer(self.admin),
+            {"status": "new"},
+            format="json",
+            **bearer(self.admin),
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
@@ -265,7 +286,9 @@ class AdminOrderTests(AdminApiTestCase):
     def test_unknown_status_is_rejected(self):
         response = self.client.patch(
             f"/api/admin/orders/{self.order.id}/status/",
-            {"status": "потерян"}, format="json", **bearer(self.admin),
+            {"status": "потерян"},
+            format="json",
+            **bearer(self.admin),
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
@@ -273,7 +296,9 @@ class AdminOrderTests(AdminApiTestCase):
     def test_status_change_on_missing_order_returns_404(self):
         response = self.client.patch(
             "/api/admin/orders/999999/status/",
-            {"status": "accepted"}, format="json", **bearer(self.admin),
+            {"status": "accepted"},
+            format="json",
+            **bearer(self.admin),
         )
 
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
@@ -300,7 +325,9 @@ class AdminReviewModerationTests(AdminApiTestCase):
     def test_admin_can_approve_review(self):
         response = self.client.patch(
             f"/api/admin/reviews/{self.review.id}/approve/",
-            {"is_approved": True}, format="json", **bearer(self.admin),
+            {"is_approved": True},
+            format="json",
+            **bearer(self.admin),
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
@@ -312,7 +339,9 @@ class AdminReviewModerationTests(AdminApiTestCase):
     def test_approve_requires_boolean(self):
         response = self.client.patch(
             f"/api/admin/reviews/{self.review.id}/approve/",
-            {"is_approved": "yes"}, format="json", **bearer(self.admin),
+            {"is_approved": "yes"},
+            format="json",
+            **bearer(self.admin),
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)

@@ -90,9 +90,7 @@ class DishIngredient(models.Model):
         ordering = ["id"]
         constraints = [
             # один ингредиент не должен встречаться в блюде дважды
-            models.UniqueConstraint(
-                fields=["dish", "ingredient"], name="unique_dish_ingredient"
-            )
+            models.UniqueConstraint(fields=["dish", "ingredient"], name="unique_dish_ingredient")
         ]
 
     def __str__(self):
