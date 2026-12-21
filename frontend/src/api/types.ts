@@ -70,4 +70,6 @@ export interface DishFilters {
   max_price?: number
   ordering?: string
   page?: number
+  /** Размер страницы. Ограничен на сервере значением max_page_size. */
+  page_size?: number
 }

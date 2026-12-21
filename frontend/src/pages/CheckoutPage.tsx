@@ -5,7 +5,7 @@ import { useMutation } from '@tanstack/react-query'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from '../lib/zod'
 import { extractErrorMessage, extractFieldErrors } from '../api/client'
-import { orderMutations } from '../api/mutations'
+import { orderMutations, withPageCallbacks } from '../api/mutations'
 import type { Order, OrderCreateRequest } from '../api/types'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
@@ -99,29 +99,30 @@ export default function CheckoutPage() {
     mode: 'onSubmit',
   })
 
-  const createOrder = useMutation({
-    ...orderMutations.create(),
-    onSuccess: (order) => {
-      clearCart()
-      success('Заказ успешно оформлен')
-      setCreatedOrder(order)
-      window.scrollTo(0, 0)
-    },
-    onError: (error: Error) => {
-      const fieldErrors = extractFieldErrors(error)
-      let mapped = false
-      const apiFields = isDelivery ? API_FIELDS : (['phone'] as const)
-      apiFields.forEach((field) => {
-        const message = fieldErrors[field]
-        if (!message) return
-        mapped = true
-        setError(field, { type: 'server', message })
-      })
-      if (!mapped) {
-        setFormError(extractErrorMessage(error, 'Не удалось оформить заказ. Попробуйте ещё раз.'))
-      }
-    },
-  })
+  const createOrder = useMutation(
+    withPageCallbacks(orderMutations.create(), {
+      onSuccess: (order) => {
+        clearCart()
+        success('Заказ успешно оформлен')
+        setCreatedOrder(order)
+        window.scrollTo(0, 0)
+      },
+      onError: (error: Error) => {
+        const fieldErrors = extractFieldErrors(error)
+        let mapped = false
+        const apiFields = isDelivery ? API_FIELDS : (['phone'] as const)
+        apiFields.forEach((field) => {
+          const message = fieldErrors[field]
+          if (!message) return
+          mapped = true
+          setError(field, { type: 'server', message })
+        })
+        if (!mapped) {
+          setFormError(extractErrorMessage(error, 'Не удалось оформить заказ. Попробуйте ещё раз.'))
+        }
+      },
+    }),
+  )
 
   const onSubmit = handleSubmit((values) => {
     setFormError('')

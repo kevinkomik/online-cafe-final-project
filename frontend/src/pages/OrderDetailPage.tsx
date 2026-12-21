@@ -5,7 +5,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from '../lib/zod'
 import { extractErrorMessage } from '../api/client'
-import { orderMutations, reviewMutations } from '../api/mutations'
+import { orderMutations, reviewMutations, withPageCallbacks } from '../api/mutations'
 import { orderQueries } from '../api/queries'
 import type { Order, OrderItem, OrderStatus } from '../api/types'
 import { useToast } from '../context/ToastContext'
@@ -166,21 +166,22 @@ function ReviewModal({ open, onClose, item, orderId, onSubmitted }: ReviewModalP
   })
   const rating = watch('rating')
 
-  const reviewMutation = useMutation({
-    ...reviewMutations.create(),
-    onSuccess: () => {
-      success('Спасибо за отзыв! Он появится после проверки модератором.')
-      if (item) onSubmitted(item.dish)
-      resetForm()
-      onClose()
-    },
-    onError: (error: Error) => {
-      const message = extractErrorMessage(error, 'Не удалось отправить отзыв')
-      if (/уже/i.test(message)) toastError('Вы уже оставляли отзыв на это блюдо в этом заказе')
-      else if (/получ|заверш|completed/i.test(message)) toastError('Отзыв можно оставить только после получения заказа')
-      else toastError(message)
-    },
-  })
+  const reviewMutation = useMutation(
+    withPageCallbacks(reviewMutations.create(), {
+      onSuccess: () => {
+        success('Спасибо за отзыв! Он появится после проверки модератором.')
+        if (item) onSubmitted(item.dish)
+        resetForm()
+        onClose()
+      },
+      onError: (error: Error) => {
+        const message = extractErrorMessage(error, 'Не удалось отправить отзыв')
+        if (/уже/i.test(message)) toastError('Вы уже оставляли отзыв на это блюдо в этом заказе')
+        else if (/получ|заверш|completed/i.test(message)) toastError('Отзыв можно оставить только после получения заказа')
+        else toastError(message)
+      },
+    }),
+  )
 
   const resetForm = () => reset({ rating: 5, text: '' })
 
@@ -273,17 +274,18 @@ export default function OrderDetailPage() {
 
   const order = orderQuery.data ?? null
 
-  const cancelMutation = useMutation({
-    ...orderMutations.cancel(),
-    onSuccess: (updated) => {
-      setCancelOpen(false)
-      success(updated.status === 'cancelled' ? 'Заказ отменён' : 'Статус заказа обновлён')
-    },
-    onError: (error: Error) => {
-      toastError(extractErrorMessage(error, 'Не удалось отменить заказ'))
-      setCancelOpen(false)
-    },
-  })
+  const cancelMutation = useMutation(
+    withPageCallbacks(orderMutations.cancel(), {
+      onSuccess: (updated) => {
+        setCancelOpen(false)
+        success(updated.status === 'cancelled' ? 'Заказ отменён' : 'Статус заказа обновлён')
+      },
+      onError: (error: Error) => {
+        toastError(extractErrorMessage(error, 'Не удалось отменить заказ'))
+        setCancelOpen(false)
+      },
+    }),
+  )
 
   const items = useMemo<OrderItem[]>(() => (order && Array.isArray(order.items) ? order.items : []), [order])
   const totalQuantity = items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0)

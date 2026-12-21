@@ -1,5 +1,5 @@
 import { mutationOptions } from '@tanstack/react-query'
-import type { QueryKey } from '@tanstack/react-query'
+import type { QueryKey, UseMutationOptions } from '@tanstack/react-query'
 import { adminApi, ordersApi, reviewsApi } from './client'
 import { queryClient } from './queryClient'
 import { adminKeys, menuKeys, orderKeys } from './queries'
@@ -23,6 +23,44 @@ function invalidateKeys(...keys: QueryKey[]): void {
   keys.forEach((queryKey) => {
     void queryClient.invalidateQueries({ queryKey })
   })
+}
+
+/** Колбэки, которые страница вправе добавить к готовой мутации. */
+type PageMutationCallbacks<TData, TError, TVariables, TOnMutateResult> = Pick<
+  UseMutationOptions<TData, TError, TVariables, TOnMutateResult>,
+  'onSuccess' | 'onError'
+>
+
+/**
+ * Соединяет опции мутации со страничными колбэками, не теряя служебные.
+ *
+ * Почему это нужно. `useMutation` не объединяет одноимённые колбэки: если
+ * развернуть `{ ...adminMutations.createDish(), onSuccess: ... }`, то второй
+ * `onSuccess` молча заменит первый. Именно так и возникал баг «список не
+ * обновляется после сохранения»: страница перекрывала `onSuccess`, который
+ * вызывает `invalidateKeys`, кэш не инвалидировался, `useQuery` не делал
+ * повторный запрос — и новое блюдо появлялось только после перезагрузки.
+ *
+ * Здесь базовый колбэк вызывается первым (инвалидация и откат оптимистичного
+ * обновления), затем колбэк страницы (тосты, закрытие модалки). `onMutate` и
+ * `onSettled` остаются из `base` — их страница не перекрывает, а именно на них
+ * держатся оптимистичное обновление и откат кэша.
+ */
+export function withPageCallbacks<TData, TError, TVariables, TOnMutateResult>(
+  base: UseMutationOptions<TData, TError, TVariables, TOnMutateResult>,
+  page: PageMutationCallbacks<TData, TError, TVariables, TOnMutateResult>,
+): UseMutationOptions<TData, TError, TVariables, TOnMutateResult> {
+  return {
+    ...base,
+    onSuccess: async (data, variables, onMutateResult, context) => {
+      await base.onSuccess?.(data, variables, onMutateResult, context)
+      await page.onSuccess?.(data, variables, onMutateResult, context)
+    },
+    onError: async (error, variables, onMutateResult, context) => {
+      await base.onError?.(error, variables, onMutateResult, context)
+      await page.onError?.(error, variables, onMutateResult, context)
+    },
+  }
 }
 
 export interface DishAvailabilityVariables {

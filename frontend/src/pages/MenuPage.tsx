@@ -286,13 +286,14 @@ export default function MenuPage() {
   )
 
   const pageData = dishesQuery.data
-  // Бэкенд может проигнорировать page и вернуть весь список — тогда режем сами.
+  // Каталог приходит постранично с сервера. Но если сервер по какой-то причине
+  // вернул весь список, режем сами — иначе на первой странице оказались бы
+  // все блюда, а подпись диапазона говорила бы про двенадцать.
   const slice = useMemo(() => {
     const items = pageData?.items ?? []
-    if (!pageData?.paginated && state.page > 1 && items.length > DEFAULT_PAGE_SIZE) {
-      return items.slice((state.page - 1) * DEFAULT_PAGE_SIZE, state.page * DEFAULT_PAGE_SIZE)
-    }
-    return items
+    if (pageData?.paginated) return items
+    if (items.length <= DEFAULT_PAGE_SIZE) return items
+    return items.slice((state.page - 1) * DEFAULT_PAGE_SIZE, state.page * DEFAULT_PAGE_SIZE)
   }, [pageData, state.page])
 
   const total = pageData?.count ?? slice.length
@@ -363,7 +364,13 @@ export default function MenuPage() {
   }
 
   const updateState = (patch: Record<string, string | number | null>) => {
-    setParams(setSearchParams, searchParams, { ...patch, page: null })
+    // Смена фильтра, поиска или сортировки возвращает на первую страницу:
+    // иначе пользователь остался бы, например, на третьей странице списка,
+    // в котором после фильтра всего одна. Но смена САМОЙ страницы, конечно,
+    // страницу не сбрасывает — раньше page: null стоял здесь безусловно,
+    // и кнопки «Вперёд» и номера страниц не работали вообще.
+    const changesPage = 'page' in patch
+    setParams(setSearchParams, searchParams, changesPage ? patch : { ...patch, page: null })
   }
 
   const hasFilters = hasMenuFilters(state)

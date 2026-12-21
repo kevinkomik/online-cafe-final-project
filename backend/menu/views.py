@@ -2,6 +2,8 @@ from django.db.models import Avg, Count, F, Q
 from rest_framework import generics
 from rest_framework.permissions import AllowAny
 
+from config.pagination import DishPagination
+
 from .models import Category, Dish
 from .serializers import CategorySerializer, DishSerializer
 
@@ -29,7 +31,11 @@ class CategoryListView(generics.ListAPIView):
 class DishListView(generics.ListAPIView):
     serializer_class = DishSerializer
     permission_classes = [AllowAny]
-    pagination_class = None
+    # Каталог отдаётся постранично (Б5). Размер страницы — 12, как и на
+    # фронтенде. Раньше здесь стояло pagination_class = None, и сервер
+    # возвращал все блюда сразу: «страницы» на клиенте были только видимостью,
+    # а подпись «1–12 из 29» не совпадала с числом карточек на экране.
+    pagination_class = DishPagination
 
     def get_queryset(self):
         qs = dish_queryset()

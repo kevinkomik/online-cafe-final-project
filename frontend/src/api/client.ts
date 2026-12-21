@@ -34,6 +34,16 @@ import type {
 const API_ORIGIN = typeof window === 'undefined' ? 'http://localhost' : window.location.origin
 export const API_BASE_URL = `${API_ORIGIN}/api`
 
+/**
+ * Максимальный размер страницы каталога.
+ *
+ * Совпадает с max_page_size на сервере (backend/config/pagination.py).
+ * Нужен там, где требуются ВСЕ блюда сразу — например, для блока «Блюдо дня»,
+ * который выбирает лучшее по рейтингу из всего меню, а не из первых
+ * двенадцати позиций.
+ */
+const MAX_PAGE_SIZE = 60
+
 const AUTH_ENDPOINTS = ['/auth/login/', '/auth/register/', '/auth/refresh/']
 
 function isAuthEndpoint(url: string): boolean {
@@ -249,8 +259,15 @@ export const authApi = {
 
 export const menuApi = {
   categories: async (): Promise<Category[]> => asList(await unwrap(apiClient.GET('/categories/'))),
+  // Каталог на сервере постраничный (Б5), поэтому здесь явно просим максимум
+  // страницы: этот вызов нужен блоку «Блюдо дня», которому требуются все блюда,
+  // а не только первая страница.
   dishes: async (filters: DishFilters = {}): Promise<Dish[]> =>
-    asList(await unwrap(apiClient.GET('/dishes/', { params: { query: filters } }))),
+    asList(
+      await unwrap(
+        apiClient.GET('/dishes/', { params: { query: { ...filters, page_size: MAX_PAGE_SIZE } } }),
+      ),
+    ),
   dishesPage: async (filters: DishFilters = {}): Promise<Page<Dish>> =>
     asPage(await unwrap(apiClient.GET('/dishes/', { params: { query: filters } }))),
   dish: async (id: number): Promise<Dish> =>

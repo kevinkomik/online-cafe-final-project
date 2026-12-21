@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { extractErrorMessage } from '../../api/client'
 import type { AdminReviewFilters } from '../../api/client'
-import { adminMutations } from '../../api/mutations'
+import { adminMutations, withPageCallbacks } from '../../api/mutations'
 import { adminQueries } from '../../api/queries'
 import type { Review } from '../../api/types'
 import { useToast } from '../../context/ToastContext'
@@ -76,15 +76,16 @@ export default function AdminReviewsPage() {
     ? extractErrorMessage(reviewsQuery.error, 'Не удалось загрузить отзывы.')
     : ''
 
-  const approveMutation = useMutation({
-    ...adminMutations.approveReview(),
-    onSuccess: (_updated: Review, variables) => {
-      success(variables.isApproved ? 'Отзыв одобрен и опубликован' : 'Отзыв скрыт с сайта')
-    },
-    onError: (err: Error) => {
-      toastError(extractErrorMessage(err, 'Не удалось изменить статус отзыва'))
-    },
-  })
+  const approveMutation = useMutation(
+    withPageCallbacks(adminMutations.approveReview(), {
+      onSuccess: (_updated: Review, variables) => {
+        success(variables.isApproved ? 'Отзыв одобрен и опубликован' : 'Отзыв скрыт с сайта')
+      },
+      onError: (err: Error) => {
+        toastError(extractErrorMessage(err, 'Не удалось изменить статус отзыва'))
+      },
+    }),
+  )
 
   const workingId =
     approveMutation.isPending && approveMutation.variables ? approveMutation.variables.id : null

@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { extractErrorMessage } from '../../api/client'
 import type { AdminOrderFilters } from '../../api/client'
-import { adminMutations } from '../../api/mutations'
+import { adminMutations, withPageCallbacks } from '../../api/mutations'
 import { adminQueries } from '../../api/queries'
 import type { Order, OrderStatus } from '../../api/types'
 import { useToast } from '../../context/ToastContext'
@@ -272,19 +272,20 @@ export default function AdminOrdersPage() {
     return () => window.clearTimeout(timer)
   }, [searchInput, search, searchParams, setSearchParams])
 
-  const statusMutation = useMutation({
-    ...adminMutations.updateOrderStatus(),
-    onSuccess: (updated, variables) => {
-      success(
-        `Статус заказа №${variables.id}: ${
-          updated.status_display || ORDER_STATUS_META[updated.status]?.label || updated.status
-        }`,
-      )
-    },
-    onError: (err: Error) => {
-      toastError(extractErrorMessage(err, 'Не удалось изменить статус заказа'))
-    },
-  })
+  const statusMutation = useMutation(
+    withPageCallbacks(adminMutations.updateOrderStatus(), {
+      onSuccess: (updated, variables) => {
+        success(
+          `Статус заказа №${variables.id}: ${
+            updated.status_display || ORDER_STATUS_META[updated.status]?.label || updated.status
+          }`,
+        )
+      },
+      onError: (err: Error) => {
+        toastError(extractErrorMessage(err, 'Не удалось изменить статус заказа'))
+      },
+    }),
+  )
 
   const handleStatusChange = (order: Order, nextStatus: OrderStatus) => {
     if (statusMutation.isPending) return
