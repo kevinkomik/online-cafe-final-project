@@ -91,3 +91,68 @@ class OrderItem(models.Model):
     @property
     def sum(self) -> Decimal:
         return self.price_at_order * self.quantity
+
+
+class PromoCode(models.Model):
+    """Промокод на скидку.
+
+    Скидка задаётся процентом и ограничена сроком действия и числом применений.
+    Проверка вынесена в метод `is_valid` — чтобы и API, и админка, и сервис
+    оформления заказа пользовались одним правилом, а не тремя похожими.
+    """
+
+    code = models.CharField("Код", max_length=32, unique=True)
+    discount_percent = models.PositiveSmallIntegerField(
+        "Скидка, %", help_text="От 1 до 90 процентов"
+    )
+    valid_from = models.DateTimeField("Действует с")
+    valid_until = models.DateTimeField("Действует до")
+    max_uses = models.PositiveIntegerField(
+        "Лимит применений", null=True, blank=True, help_text="Пусто — без ограничения"
+    )
+    used_count = models.PositiveIntegerField("Применён раз", default=0)
+    is_active = models.BooleanField("Включён", default=True)
+    created_at = models.DateTimeField("Создан", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Промокод"
+        verbose_name_plural = "Промокоды"
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(discount_percent__gte=1) & models.Q(discount_percent__lte=90),
+                name="promo_discount_between_1_and_90",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(valid_until__gt=models.F("valid_from")),
+                name="promo_valid_until_after_from",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.code} — {self.discount_percent} %"
+
+    @property
+    def uses_left(self) -> int | None:
+        if self.max_uses is None:
+            return None
+        return max(self.max_uses - self.used_count, 0)
+
+    def is_valid(self, moment=None) -> bool:
+        """Проверяет срок, активность и лимит применений."""
+        from django.utils import timezone
+
+        moment = moment or timezone.now()
+        if not self.is_active:
+            return False
+        if not (self.valid_from <= moment <= self.valid_until):
+            return False
+        if self.max_uses is not None and self.used_count >= self.max_uses:
+            return False
+        return True
+
+    def discount_for(self, amount: Decimal) -> Decimal:
+        """Считает скидку в рублях, округляя до копеек."""
+        return (Decimal(amount) * self.discount_percent / Decimal("100")).quantize(
+            Decimal("0.01")
+        )
