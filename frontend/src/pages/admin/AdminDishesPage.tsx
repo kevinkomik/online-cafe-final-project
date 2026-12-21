@@ -7,10 +7,11 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from '../../lib/zod'
 import { extractErrorMessage, extractFieldErrors } from '../../api/client'
 import type { ExportFilters } from '../../api/exports'
-import { adminMutations } from '../../api/mutations'
+import { adminMutations, withPageCallbacks } from '../../api/mutations'
 import { adminQueries, menuQueries } from '../../api/queries'
 import type { Category, Dish } from '../../api/types'
 import { useToast } from '../../context/ToastContext'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import Modal from '../../components/Modal'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import DishImage from '../../components/DishImage'
@@ -121,23 +122,25 @@ function DishFormModal({ open, onClose, dish, categories }: DishFormModalProps) 
     if (!mapped) toastError(extractErrorMessage(error, 'Не удалось сохранить блюдо'))
   }
 
-  const createMutation = useMutation({
-    ...adminMutations.createDish(),
-    onSuccess: () => {
-      success('Блюдо добавлено в меню')
-      onClose()
-    },
-    onError: (error: Error) => reportSaveError(error),
-  })
+  const createMutation = useMutation(
+    withPageCallbacks(adminMutations.createDish(), {
+      onSuccess: () => {
+        success('Блюдо добавлено в меню')
+        onClose()
+      },
+      onError: (error: Error) => reportSaveError(error),
+    }),
+  )
 
-  const updateMutation = useMutation({
-    ...adminMutations.updateDish(),
-    onSuccess: () => {
-      success('Блюдо обновлено')
-      onClose()
-    },
-    onError: (error: Error) => reportSaveError(error),
-  })
+  const updateMutation = useMutation(
+    withPageCallbacks(adminMutations.updateDish(), {
+      onSuccess: () => {
+        success('Блюдо обновлено')
+        onClose()
+      },
+      onError: (error: Error) => reportSaveError(error),
+    }),
+  )
 
   const saving = createMutation.isPending || updateMutation.isPending
 
@@ -295,6 +298,11 @@ function DishFormModal({ open, onClose, dish, categories }: DishFormModalProps) 
               )}
             </div>
             <div className="flex-1">
+              {/* Подпись обязательна (требование Ф12): без неё поле выбора
+                  файла не читается ни скринридером, ни при обходе с клавиатуры */}
+              <label htmlFor="dish-image" className="mb-1.5 block text-xs font-medium text-ink">
+                Фотография блюда
+              </label>
               <input
                 ref={fileInputRef}
                 id="dish-image"
@@ -330,6 +338,9 @@ function DishFormModal({ open, onClose, dish, categories }: DishFormModalProps) 
 
 export default function AdminDishesPage() {
   const { success, error: toastError } = useToast()
+
+  useDocumentTitle('Блюда')
+
   // Поиск и фильтр по категории живут в адресе (Ф6).
   const [searchParams, setSearchParams] = useSearchParams()
   const search = searchParams.get('search') ?? ''
@@ -393,26 +404,28 @@ export default function AdminDishesPage() {
     return result
   }, [search, categoryFilter])
 
-  const toggleMutation = useMutation({
-    ...adminMutations.toggleDishAvailability(),
-    onSuccess: (_updated, variables) => {
-      success(variables.isAvailable ? 'Блюдо снова в наличии' : 'Блюдо скрыто из меню')
-    },
-    onError: (err: Error) => {
-      toastError(extractErrorMessage(err, 'Не удалось изменить наличие'))
-    },
-  })
+  const toggleMutation = useMutation(
+    withPageCallbacks(adminMutations.toggleDishAvailability(), {
+      onSuccess: (_updated, variables) => {
+        success(variables.isAvailable ? 'Блюдо снова в наличии' : 'Блюдо скрыто из меню')
+      },
+      onError: (err: Error) => {
+        toastError(extractErrorMessage(err, 'Не удалось изменить наличие'))
+      },
+    }),
+  )
 
-  const deleteMutation = useMutation({
-    ...adminMutations.deleteDish(),
-    onSuccess: () => {
-      success('Блюдо удалено')
-      setDeleteTarget(null)
-    },
-    onError: (err: Error) => {
-      toastError(extractErrorMessage(err, 'Не удалось удалить блюдо'))
-    },
-  })
+  const deleteMutation = useMutation(
+    withPageCallbacks(adminMutations.deleteDish(), {
+      onSuccess: () => {
+        success('Блюдо удалено')
+        setDeleteTarget(null)
+      },
+      onError: (err: Error) => {
+        toastError(extractErrorMessage(err, 'Не удалось удалить блюдо'))
+      },
+    }),
+  )
 
   const togglingId =
     toggleMutation.isPending && toggleMutation.variables ? toggleMutation.variables.id : null

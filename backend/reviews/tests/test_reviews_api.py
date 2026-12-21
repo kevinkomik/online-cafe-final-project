@@ -189,6 +189,19 @@ class ReviewRatingTests(ReviewApiTestCase):
         self.assertEqual(self.dish_rating(self.espresso), (5.0, 1))
 
 
+def reviews_of(response):
+    """Список отзывов из ответа.
+
+    Понимает обе формы: постраничную {count, results, next, previous} —
+    она теперь основная, потому что на странице блюда есть «Показать ещё», —
+    и плоский список, который остался у адресов без пагинации.
+    """
+    data = response.data
+    if isinstance(data, dict) and "results" in data:
+        return data["results"]
+    return data
+
+
 class DishReviewListTests(ReviewApiTestCase):
     def test_list_is_public_and_shows_only_approved(self):
         order2 = make_order(user=self.other, items=[(self.latte, 1)], status=Order.Status.COMPLETED)
@@ -212,10 +225,11 @@ class DishReviewListTests(ReviewApiTestCase):
         response = self.client.get(f"/api/dishes/{self.latte.id}/reviews/")
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 1)
-        self.assertEqual(response.data[0]["id"], approved.id)
-        self.assertEqual(response.data[0]["text"], "Отличный кофе")
-        self.assertTrue(response.data[0]["is_approved"])
+        rows = reviews_of(response)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["id"], approved.id)
+        self.assertEqual(rows[0]["text"], "Отличный кофе")
+        self.assertTrue(rows[0]["is_approved"])
 
     def test_list_is_empty_when_all_reviews_are_pending(self):
         self.post_review()
@@ -223,7 +237,7 @@ class DishReviewListTests(ReviewApiTestCase):
         response = self.client.get(f"/api/dishes/{self.latte.id}/reviews/")
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data, [])
+        self.assertEqual(reviews_of(response), [])
 
     def test_reviews_are_scoped_to_the_dish(self):
         order2 = make_order(
@@ -235,13 +249,15 @@ class DishReviewListTests(ReviewApiTestCase):
         latte_reviews = self.client.get(f"/api/dishes/{self.latte.id}/reviews/")
         espresso_reviews = self.client.get(f"/api/dishes/{self.espresso.id}/reviews/")
 
-        self.assertEqual(len(latte_reviews.data), 1)
-        self.assertEqual(len(espresso_reviews.data), 1)
-        self.assertEqual(latte_reviews.data[0]["dish_name"], "Латте")
-        self.assertEqual(espresso_reviews.data[0]["dish_name"], "Эспрессо")
+        latte_rows = reviews_of(latte_reviews)
+        espresso_rows = reviews_of(espresso_reviews)
+        self.assertEqual(len(latte_rows), 1)
+        self.assertEqual(len(espresso_rows), 1)
+        self.assertEqual(latte_rows[0]["dish_name"], "Латте")
+        self.assertEqual(espresso_rows[0]["dish_name"], "Эспрессо")
 
     def test_reviews_of_missing_dish_return_empty_list(self):
         response = self.client.get("/api/dishes/999999/reviews/")
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data, [])
+        self.assertEqual(reviews_of(response), [])

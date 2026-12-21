@@ -59,6 +59,8 @@ urlpatterns = [
     path("api/", include("menu.urls")),
     path("api/", include("orders.urls")),
     path("api/", include("reviews.urls")),
+    # Уведомления покупателя (М3): /api/notifications/…
+    path("api/", include("notifications.urls")),
     path("api/admin/", include("admin_api.urls")),
 ]
 

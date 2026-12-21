@@ -2,6 +2,7 @@ import { Navigate, Outlet, RouterProvider, createBrowserRouter } from 'react-rou
 import type { LoaderFunctionArgs, RouteObject } from 'react-router'
 import Layout from './components/Layout'
 import AdminLayout from './components/AdminLayout'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import ScrollToTop from './components/ScrollToTop'
 import { AdminRoute, ProtectedRoute } from './components/RoutesGuards'
 import AuthPage from './pages/AuthPage'
@@ -11,14 +12,17 @@ import CartPage from './pages/CartPage'
 import CheckoutPage from './pages/CheckoutPage'
 import OrdersPage from './pages/OrdersPage'
 import OrderDetailPage from './pages/OrderDetailPage'
+import FavoritesPage from './pages/FavoritesPage'
+import NotificationsPage from './pages/NotificationsPage'
 import NotFoundPage from './pages/NotFoundPage'
 import AdminStatsPage from './pages/admin/AdminStatsPage'
 import AdminDishesPage from './pages/admin/AdminDishesPage'
 import AdminCategoriesPage from './pages/admin/AdminCategoriesPage'
 import AdminOrdersPage from './pages/admin/AdminOrdersPage'
 import AdminReviewsPage from './pages/admin/AdminReviewsPage'
+import AdminPromoCodesPage from './pages/admin/AdminPromoCodesPage'
 import { queryClient } from './api/queryClient'
-import { authQueries, menuQueries, orderQueries } from './api/queries'
+import { authQueries, favoriteQueries, menuQueries, notificationQueries, orderQueries } from './api/queries'
 import { parseMenuFilters, toDishFilters } from './lib/menuFilters'
 
 /**
@@ -95,11 +99,34 @@ async function orderDetailLoader({ params }: LoaderFunctionArgs): Promise<null> 
   return null
 }
 
+/**
+ * Избранное и уведомления (М3) прогреваются теми же ключами, что и страницы,
+ * поэтому список показывается сразу, без второго запроса. Счётчик непрочитанных
+ * сюда не входит: он опрашивается из шапки и живёт по своему расписанию.
+ */
+async function favoritesLoader(): Promise<null> {
+  await prefetch(queryClient.ensureQueryData(favoriteQueries.list()))
+  return null
+}
+
+async function notificationsLoader(): Promise<null> {
+  await prefetch(queryClient.ensureQueryData(notificationQueries.list()))
+  return null
+}
+
 function RootRoute() {
   return (
     <>
       <ScrollToTop />
-      <Outlet />
+      {/*
+        Граница ошибок (Ф10) стоит на уровне каркаса: ошибка отрисовки
+        внутри любой страницы показывает сообщение и ссылку на главную,
+        а не роняет всё приложение в белый экран. Каркас и шапка при этом
+        остаются на месте — пользователю есть куда нажать.
+      */}
+      <ErrorBoundary>
+        <Outlet />
+      </ErrorBoundary>
     </>
   )
 }
@@ -141,6 +168,24 @@ const routes: RouteObject[] = [
             ),
             loader: orderDetailLoader,
           },
+          {
+            path: 'favorites',
+            element: (
+              <ProtectedRoute>
+                <FavoritesPage />
+              </ProtectedRoute>
+            ),
+            loader: favoritesLoader,
+          },
+          {
+            path: 'notifications',
+            element: (
+              <ProtectedRoute>
+                <NotificationsPage />
+              </ProtectedRoute>
+            ),
+            loader: notificationsLoader,
+          },
           { path: '*', Component: NotFoundPage },
         ],
       },
@@ -160,6 +205,7 @@ const routes: RouteObject[] = [
           { path: 'categories', Component: AdminCategoriesPage },
           { path: 'orders', Component: AdminOrdersPage },
           { path: 'reviews', Component: AdminReviewsPage },
+          { path: 'promo-codes', Component: AdminPromoCodesPage },
           { path: '*', element: <Navigate to="/admin/stats" replace /> },
         ],
       },

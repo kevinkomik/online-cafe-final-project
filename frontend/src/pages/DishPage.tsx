@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { useQuery } from '@tanstack/react-query'
-import { extractErrorMessage, menuApi } from '../api/client'
-import { menuQueries } from '../api/queries'
-import type { Review } from '../api/types'
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
+import { extractErrorMessage } from '../api/client'
+import { favoriteQueries, menuQueries } from '../api/queries'
+import { favoriteMutations, reviewMutations, withPageCallbacks } from '../api/mutations'
+import type { Dish } from '../api/types'
+import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { useToast } from '../context/ToastContext'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import DishImage from '../components/DishImage'
-import Stars from '../components/Stars'
+import Stars, { StarsInput } from '../components/Stars'
 import QuantityStepper from '../components/QuantityStepper'
 import EmptyState from '../components/EmptyState'
 import ErrorState from '../components/ErrorState'
@@ -37,31 +40,168 @@ function parseRouteId(value: string | undefined): number | null {
   return Number.isInteger(id) && id > 0 ? id : null
 }
 
+/**
+ * Блок «оставить отзыв» (модуль М1).
+ *
+ * Показывается только при `can_review === true`. Причины отказа приходят
+ * с сервера кодом, а не текстом: текст решает клиент, а правило — сервер.
+ * Поэтому здесь только перевод кода в понятное объяснение.
+ */
+const REVIEW_BLOCK_TEXT: Record<string, { title: string; hint: string; login?: boolean }> = {
+  guest: {
+    title: 'Войдите, чтобы оставить отзыв',
+    hint: 'Отзыв можно оставить только из своего аккаунта — так видно, что вы действительно заказывали это блюдо.',
+    login: true,
+  },
+  no_completed_order: {
+    title: 'Отзыв можно оставить после заказа',
+    hint: 'Мы показываем форму тем, кто уже получил это блюдо: так отзывы остаются честными.',
+  },
+  already_reviewed: {
+    title: 'Вы уже оставили отзыв об этом блюде',
+    hint: 'Спасибо! Если закажете снова, сможете рассказать о новом впечатлении.',
+  },
+}
+
+function ReviewSection({ dish }: { dish: Dish }) {
+  const { success, error: toastError } = useToast()
+  const [rating, setRating] = useState(0)
+  const [text, setText] = useState('')
+
+  const createReview = useMutation(
+    withPageCallbacks(reviewMutations.create(), {
+      onSuccess: () => {
+        success('Спасибо! Отзыв отправлен на модерацию')
+        setRating(0)
+        setText('')
+      },
+      onError: (err: Error) => {
+        toastError(extractErrorMessage(err, 'Не удалось отправить отзыв'))
+      },
+    }),
+  )
+
+  if (!dish.can_review) {
+    const reason = REVIEW_BLOCK_TEXT[dish.review_block_reason ?? ''] ?? {
+      title: 'Оставить отзыв пока нельзя',
+      hint: 'Форма появится, когда условия будут выполнены.',
+    }
+    return (
+      <div className="mt-8 rounded-2xl border border-line bg-surface/60 p-5">
+        <p className="font-medium text-ink">{reason.title}</p>
+        <p className="mt-1 text-sm text-muted">{reason.hint}</p>
+        {reason.login && (
+          <Link to={`/login?next=${encodeURIComponent(`/dish/${dish.id}`)}`} className="btn-secondary mt-4">
+            Войти
+          </Link>
+        )}
+      </div>
+    )
+  }
+
+  const canSubmit = rating > 0 && !createReview.isPending
+
+  return (
+    <form
+      className="mt-8 rounded-2xl border border-line bg-surface/60 p-5"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!canSubmit) return
+        // order_id не передаём: сервер сам найдёт подходящий выполненный заказ
+        // с этим блюдом. Клиент его не знает — на странице блюда заказа нет.
+        createReview.mutate({ dish_id: dish.id, rating, text: text.trim() })
+      }}
+    >
+      <p className="font-medium text-ink">Оставить отзыв</p>
+      <p className="mt-1 text-sm text-muted">Оцените блюдо и расскажите, как оно вам.</p>
+
+      <div className="mt-4">
+        <span className="label">Оценка</span>
+        <StarsInput value={rating} onChange={setRating} />
+        {rating === 0 && <p className="mt-1 text-xs text-muted">Выберите оценку от 1 до 5</p>}
+      </div>
+
+      <div className="mt-4">
+        <label htmlFor="review-text" className="label">
+          Отзыв
+        </label>
+        <textarea
+          id="review-text"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          rows={3}
+          maxLength={1000}
+          placeholder="Что понравилось, что можно улучшить"
+          className="input resize-none"
+        />
+      </div>
+
+      <button type="submit" disabled={!canSubmit} className="btn-primary mt-4">
+        {createReview.isPending ? 'Отправляем…' : 'Отправить отзыв'}
+      </button>
+    </form>
+  )
+}
+
 export default function DishPage() {
   const { id: idParam } = useParams()
   const navigate = useNavigate()
   const { addItem } = useCart()
-  const { success } = useToast()
+  const { success, error: toastError } = useToast()
+  const { isAuthenticated } = useAuth()
 
   const dishId = parseRouteId(idParam)
   const [quantity, setQuantity] = useState(1)
 
+  // Блюдо и отзывы — два отдельных запроса со своими ключами.
+  //
+  // Раньше здесь был один запрос с ключом menuQueries.dish(id), который
+  // возвращал {dish, reviews}. Но тот же ключ использует загрузчик маршрута
+  // (см. dishLoader в App.tsx), а он кладёт в кэш просто блюдо. Страница
+  // читала данные загрузчика, data.dish оказывался пустым — и блюдо
+  // показывалось как «не найдено», хотя API отвечал 200.
   const dishQuery = useQuery({
-    queryKey: menuQueries.dish(dishId ?? 0).queryKey,
-    queryFn: async () => {
-      if (!dishId) return null
-      // Отзывы — необязательный блок: их сбой не должен ломать страницу блюда.
-      const [dish, reviews] = await Promise.all([
-        menuApi.dish(dishId),
-        menuApi.dishReviews(dishId).catch((): Review[] => []),
-      ])
-      return { dish, reviews }
-    },
+    ...menuQueries.dish(dishId ?? 0),
     enabled: dishId !== null,
   })
+  // Отзывы грузим порциями (модуль М1): на странице есть «Показать ещё»,
+  // и подгружать весь список сразу незачем — у популярного блюда отзывов
+  // может быть много, а первая порция уже даёт представление о блюде.
+  const reviewsQuery = useInfiniteQuery({
+    ...menuQueries.dishReviewsInfinite(dishId ?? 0),
+    // Отзывы — необязательный блок: их сбой не должен ломать страницу блюда.
+    enabled: dishId !== null,
+    retry: false,
+  })
 
-  const dish = dishQuery.data?.dish ?? null
-  const reviews = useMemo(() => dishQuery.data?.reviews ?? [], [dishQuery.data])
+  const dish = dishQuery.data ?? null
+  const reviews = useMemo(
+    () => (reviewsQuery.data?.pages ?? []).flatMap((page) => page.items),
+    [reviewsQuery.data],
+  )
+
+  // Отметка «в избранном» — из общего списка избранного: у Dish в API нет поля
+  // is_favorite, поэтому правда одна, и её же правит оптимистичное обновление
+  // (см. favoriteMutations.toggle). Гостю список недоступен, поэтому не спрашиваем.
+  const favoritesQuery = useQuery({ ...favoriteQueries.list(), enabled: isAuthenticated })
+  const isFavorite =
+    dish !== null && (favoritesQuery.data ?? []).some((item) => item.id === dish.id)
+
+  const toggleFavorite = useMutation(
+    withPageCallbacks(favoriteMutations.toggle(), {
+      onSuccess: (_data, variables) => {
+        success(variables.next ? 'Добавлено в избранное' : 'Убрано из избранного')
+      },
+      onError: (err: Error) => {
+        // Откат кэша уже сделан в onError самой мутации — здесь только сообщение.
+        toastError(extractErrorMessage(err, 'Не удалось обновить избранное'))
+      },
+    }),
+  )
+
+  // Заголовок вкладки (Ф12) — до ранних return: имя блюда приходит запросом,
+  // поэтому сначала показываем нейтральное «Блюдо», а затем название.
+  useDocumentTitle(dish?.name ?? 'Блюдо')
 
   useEffect(() => {
     setQuantity(1)
@@ -197,6 +337,46 @@ export default function DishPage() {
                 Перейти в корзину
               </Link>
             </div>
+
+            {/*
+              «В избранное» (М3). Гостю кнопки нет — избранное привязано к
+              аккаунту; вместо неё ссылка на вход с возвратом на это же блюдо,
+              как это сделано у остальных защищённых действий (ProtectedRoute
+              тоже уводит на /login?next=...).
+            */}
+            <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+              {isAuthenticated ? (
+                <button
+                  type="button"
+                  onClick={() => toggleFavorite.mutate({ dish, next: !isFavorite })}
+                  aria-pressed={isFavorite}
+                  aria-label={
+                    isFavorite
+                      ? `Убрать «${dish.name}» из избранного`
+                      : `Добавить «${dish.name}» в избранное`
+                  }
+                  className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium transition-colors ${
+                    isFavorite
+                      ? 'border-accent/40 bg-accent/10 text-accent-dark'
+                      : 'border-line bg-surface/70 text-ink hover:border-accent/30 hover:text-accent'
+                  }`}
+                >
+                  <StarIcon className="h-4 w-4" filled={isFavorite} />
+                  {isFavorite ? 'В избранном' : 'В избранное'}
+                </button>
+              ) : (
+                <Link
+                  to={`/login?next=${encodeURIComponent(`/dish/${dish.id}`)}`}
+                  className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface/70 px-3.5 py-2 text-sm font-medium text-ink transition-colors hover:border-accent/30 hover:text-accent"
+                >
+                  <StarIcon className="h-4 w-4" filled={false} />
+                  Войти, чтобы добавить в избранное
+                </Link>
+              )}
+              {isAuthenticated && isFavorite && (
+                <span className="text-xs text-muted">Блюдо отмечено в вашем избранном</span>
+              )}
+            </div>
             <p className="mt-3 text-center text-xs text-muted">
               Доставка по центру — 199 ₽ · самовывоз бесплатно · 30–40 минут
             </p>
@@ -250,6 +430,31 @@ export default function DishPage() {
             ))}
           </div>
         )}
+
+        {/*
+          «Показать ещё» (модуль М1): список грузится порциями, кнопка
+          добавляет следующую к уже показанным. Показывается только когда
+          сервер сказал, что отзывов больше, чем загружено.
+        */}
+        {reviewsQuery.hasNextPage && (
+          <div className="mt-5 flex justify-center">
+            <button
+              type="button"
+              onClick={() => void reviewsQuery.fetchNextPage()}
+              disabled={reviewsQuery.isFetchingNextPage}
+              className="btn-secondary"
+            >
+              {reviewsQuery.isFetchingNextPage ? 'Загружаем…' : 'Показать ещё'}
+            </button>
+          </div>
+        )}
+
+        {/*
+          Форма отзыва видна только тем, кому разрешает СЕРВЕР (can_review).
+          Скрытие на клиенте — лишь удобство: настоящую проверку делает
+          POST /api/reviews/, и подделать её из браузера нельзя.
+        */}
+        {dish && <ReviewSection dish={dish} />}
       </section>
     </div>
   )

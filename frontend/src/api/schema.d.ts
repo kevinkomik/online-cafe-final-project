@@ -186,6 +186,82 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/favorites/': {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never }
+    get: operations['favorites_list']
+    put?: never
+    post: operations['favorites_create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/favorites/{dish_id}/': {
+    parameters: {
+      query?: never
+      header?: never
+      path: { dish_id: number }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete: operations['favorites_destroy']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/notifications/': {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never }
+    get: operations['notifications_list']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/notifications/unread-count/': {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never }
+    get: operations['notifications_unread_count_retrieve']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/notifications/read-all/': {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never }
+    get?: never
+    put?: never
+    post: operations['notifications_read_all_create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/notifications/{id}/read/': {
+    parameters: {
+      query?: never
+      header?: never
+      path: { id: number }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['notifications_read_create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/admin/stats/': {
     parameters: { query?: never; header?: never; path?: never; cookie?: never }
     get: operations['admin_stats_retrieve']
@@ -305,6 +381,22 @@ export interface paths {
     patch: operations['admin_reviews_approve_partial_update']
     trace?: never
   }
+  '/admin/reviews/{id}/reject/': {
+    parameters: {
+      query?: never
+      header?: never
+      path: { id: number }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch: operations['admin_reviews_reject_partial_update']
+    trace?: never
+  }
 }
 
 export type webhooks = Record<string, never>
@@ -362,6 +454,13 @@ export interface components {
       is_available: boolean
       rating: number
       reviews_count: number
+      /** Может ли текущий пользователь оставить отзыв (М1). Для гостя — false. */
+      can_review: boolean
+      /**
+       * Почему формы отзыва нет: guest | no_completed_order | already_reviewed.
+       * null — отзыв оставить можно.
+       */
+      review_block_reason: string | null
     }
     DishWrite: {
       name: string
@@ -378,14 +477,53 @@ export interface components {
       user_name: string
       created_at: string
       is_approved: boolean
+      /** Отклонён модератором (М1): такой отзыв не возвращается в очередь. */
+      is_rejected: boolean
       dish: number
       dish_name: string
+      order_id: number
     }
     ReviewCreateRequest: {
-      order_id: number
+      /** Можно не передавать: сервер сам найдёт подходящий выполненный заказ. */
+      order_id?: number
       dish_id: number
       rating: number
       text?: string
+    }
+    /**
+     * Тело POST /favorites/ (М3).
+     *
+     * Только блюдо: пользователь берётся из токена, поэтому подставить чужой
+     * идентификатор в запрос невозможно.
+     */
+    FavoriteCreateRequestRequest: {
+      dish: number
+    }
+    /**
+     * Уведомление (М3).
+     *
+     * `link` и `is_read` у DRF-сериализатора необязательные (есть значение по
+     * умолчанию), поэтому в схеме они помечены `?` — как и в реальном
+     * OpenAPI-документе бэкенда.
+     */
+    Notification: {
+      id: number
+      text: string
+      created_at: string
+      /** Внутренний адрес сайта, например /dish/12/. */
+      link?: string
+      is_read?: boolean
+    }
+    /** Ответ счётчика непрочитанных: только число — список не тянем. */
+    UnreadCount: {
+      count: number
+    }
+    /** Результат «прочитать всё»: сколько записей реально изменилось. */
+    MarkAllRead: {
+      updated: number
+    }
+    ReviewModerationRequest: {
+      is_rejected: boolean
     }
     ReviewApproveRequest: {
       is_approved: boolean
@@ -412,6 +550,10 @@ export interface components {
       total_price: number
       items_price: number
       delivery_price: number
+      /** Скидка по промокоду и сам код (модуль М2). Только чтение. */
+      discount: number
+      promo_code: string | null
+      promo_code_value?: string
       created_at: string
       can_cancel: boolean
       allowed_next_statuses?: string[]
@@ -428,6 +570,8 @@ export interface components {
       phone: string
       address?: string
       items: components['schemas']['OrderCreateItem'][]
+      /** Промокод (модуль М2). Сумму скидки клиент не присылает — её считает сервер. */
+      promo_code?: string
     }
     OrderStatusRequest: {
       status: components['schemas']['OrderStatus']
@@ -452,11 +596,18 @@ export interface components {
       quantity: number
       revenue: number
     }
+    /** Разбивка заказов по статусам (модуль М4). */
+    OrdersByStatus: {
+      status: components['schemas']['OrderStatus']
+      label: string
+      count: number
+    }
     Stats: {
       summary: components['schemas']['StatsSummary']
       orders_by_day: components['schemas']['OrdersByDay'][]
       revenue_by_day: components['schemas']['RevenueByDay'][]
       top_dishes: components['schemas']['TopDish'][]
+      orders_by_status: components['schemas']['OrdersByStatus'][]
     }
     PaginatedCategoryList: {
       count: number
@@ -590,7 +741,15 @@ export interface operations {
     }
   }
   dishes_reviews_list: {
-    parameters: { query?: never; header?: never; path: { id: number }; cookie?: never }
+    parameters: {
+      query?: {
+        page?: number
+        page_size?: number
+      }
+      header?: never
+      path: { id: number }
+      cookie?: never
+    }
     responses: {
       200: {
         content: {
@@ -648,6 +807,61 @@ export interface operations {
     responses: {
       201: { content: { 'application/json': components['schemas']['Review'] } }
       400: { content: { 'application/json': components['schemas']['ErrorResponse'] } }
+    }
+  }
+  favorites_list: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never }
+    responses: {
+      200: { content: { 'application/json': components['schemas']['Dish'][] } }
+      403: { content: { 'application/json': components['schemas']['ErrorResponse'] } }
+    }
+  }
+  favorites_create: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never }
+    requestBody: {
+      content: { 'application/json': components['schemas']['FavoriteCreateRequestRequest'] }
+    }
+    responses: {
+      /** Первое добавление. */
+      201: { content: { 'application/json': components['schemas']['Dish'] } }
+      /** Повторное добавление дубль не создаёт. */
+      200: { content: { 'application/json': components['schemas']['Dish'] } }
+      400: { content: { 'application/json': components['schemas']['ErrorResponse'] } }
+    }
+  }
+  favorites_destroy: {
+    parameters: { query?: never; header?: never; path: { dish_id: number }; cookie?: never }
+    responses: {
+      204: { content?: never }
+      404: { content: { 'application/json': components['schemas']['ErrorResponse'] } }
+    }
+  }
+  notifications_list: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never }
+    responses: {
+      200: { content: { 'application/json': components['schemas']['Notification'][] } }
+      403: { content: { 'application/json': components['schemas']['ErrorResponse'] } }
+    }
+  }
+  notifications_unread_count_retrieve: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never }
+    responses: {
+      200: { content: { 'application/json': components['schemas']['UnreadCount'] } }
+      403: { content: { 'application/json': components['schemas']['ErrorResponse'] } }
+    }
+  }
+  notifications_read_all_create: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never }
+    responses: {
+      200: { content: { 'application/json': components['schemas']['MarkAllRead'] } }
+      403: { content: { 'application/json': components['schemas']['ErrorResponse'] } }
+    }
+  }
+  notifications_read_create: {
+    parameters: { query?: never; header?: never; path: { id: number }; cookie?: never }
+    responses: {
+      200: { content: { 'application/json': components['schemas']['Notification'] } }
+      404: { content: { 'application/json': components['schemas']['ErrorResponse'] } }
     }
   }
   admin_stats_retrieve: {
@@ -790,6 +1004,16 @@ export interface operations {
     }
     responses: {
       200: { content: { 'application/json': components['schemas']['Review'] } }
+    }
+  }
+  admin_reviews_reject_partial_update: {
+    parameters: { query?: never; header?: never; path: { id: number }; cookie?: never }
+    requestBody: {
+      content: { 'application/json': components['schemas']['ReviewModerationRequest'] }
+    }
+    responses: {
+      200: { content: { 'application/json': components['schemas']['Review'] } }
+      400: { content: { 'application/json': components['schemas']['ErrorResponse'] } }
     }
   }
 }

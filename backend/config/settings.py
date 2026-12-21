@@ -33,6 +33,8 @@ INSTALLED_APPS = [
     "reviews",
     "analytics",
     "admin_api",
+    # Персональные уведомления покупателя (М3)
+    "notifications",
 ]
 
 MIDDLEWARE = [

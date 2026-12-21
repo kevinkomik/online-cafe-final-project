@@ -9,6 +9,7 @@ from .export_views import (
     ExportOrdersCsvView,
     ExportOrdersPdfView,
     ExportOrdersXlsxView,
+    ExportStatsCsvView,
     ExportStatsPdfView,
     ExportStatsXlsxView,
 )
@@ -17,6 +18,7 @@ from .views import (
     AdminDishViewSet,
     AdminOrderListView,
     AdminOrderStatusView,
+    AdminPromoCodeViewSet,
     AdminReviewApproveView,
     AdminReviewListView,
 )
@@ -24,6 +26,7 @@ from .views import (
 router = DefaultRouter()
 router.register("categories", AdminCategoryViewSet, basename="admin-category")
 router.register("dishes", AdminDishViewSet, basename="admin-dish")
+router.register("promo-codes", AdminPromoCodeViewSet, basename="admin-promo-code")
 
 urlpatterns = [
     path("", include(router.urls)),
@@ -42,5 +45,6 @@ urlpatterns = [
     path("export/dishes.csv", ExportDishesCsvView.as_view(), name="admin-export-dishes-csv"),
     path("export/dishes.xlsx", ExportDishesXlsxView.as_view(), name="admin-export-dishes-xlsx"),
     path("export/stats.xlsx", ExportStatsXlsxView.as_view(), name="admin-export-stats-xlsx"),
+    path("export/stats.csv", ExportStatsCsvView.as_view(), name="admin-export-stats-csv"),
     path("export/stats.pdf", ExportStatsPdfView.as_view(), name="admin-export-stats-pdf"),
 ]

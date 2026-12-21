@@ -94,3 +94,75 @@ class PromoCodeTests(TestCase):
                 valid_from=now + timedelta(days=5),
                 valid_until=now + timedelta(days=1),
             )
+
+
+class PromoInvalidReasonTests(TestCase):
+    """`invalid_reason` — текст отказа для покупателя (М2).
+
+    Проверка нужна отдельно от `is_valid`: покупателю мало «нельзя», ему нужно
+    «почему». Плюс минимальная сумма проверяется только тогда, когда известна
+    сумма корзины.
+    """
+
+    def _promo(self, **kwargs):
+        now = timezone.now()
+        defaults = {
+            "code": "SALE10",
+            "discount_percent": 10,
+            "valid_from": now - timedelta(days=1),
+            "valid_until": now + timedelta(days=1),
+        }
+        defaults.update(kwargs)
+        return PromoCode.objects.create(**defaults)
+
+    def test_valid_promo_has_no_reason(self):
+        self.assertIsNone(self._promo().invalid_reason(amount=Decimal("500.00")))
+
+    def test_disabled_reason(self):
+        self.assertEqual(self._promo(is_active=False).invalid_reason(), "Промокод отключён")
+
+    def test_expired_reason(self):
+        now = timezone.now()
+        promo = self._promo(
+            valid_from=now - timedelta(days=10), valid_until=now - timedelta(days=1)
+        )
+        self.assertEqual(promo.invalid_reason(), "Промокод просрочен")
+
+    def test_not_started_reason_names_the_date(self):
+        now = timezone.now()
+        promo = self._promo(valid_from=now + timedelta(days=2), valid_until=now + timedelta(days=9))
+
+        reason = promo.invalid_reason()
+
+        self.assertIsNotNone(reason)
+        self.assertIn("начнёт действовать", reason)
+
+    def test_limit_reason(self):
+        promo = self._promo(max_uses=3, used_count=3)
+        self.assertEqual(promo.invalid_reason(), "Лимит применений промокода исчерпан")
+
+    def test_amount_below_minimum_is_reported_with_the_minimum(self):
+        promo = self._promo(min_amount=Decimal("1000.00"))
+        reason = promo.invalid_reason(amount=Decimal("999.99"))
+
+        self.assertIsNotNone(reason)
+        self.assertIn("1000", reason)
+
+    def test_amount_equal_to_minimum_is_accepted(self):
+        promo = self._promo(min_amount=Decimal("1000.00"))
+        self.assertIsNone(promo.invalid_reason(amount=Decimal("1000.00")))
+
+    def test_minimum_is_skipped_without_amount(self):
+        """Без суммы корзины сравнивать не с чем — минимум не блокирует."""
+        promo = self._promo(min_amount=Decimal("1000.00"))
+        self.assertIsNone(promo.invalid_reason())
+
+    def test_reason_priority_is_stable(self):
+        """При нескольких нарушениях первой показываем самую понятную причину."""
+        now = timezone.now()
+        promo = self._promo(
+            is_active=False,
+            valid_from=now - timedelta(days=10),
+            valid_until=now - timedelta(days=1),
+        )
+        self.assertEqual(promo.invalid_reason(), "Промокод отключён")

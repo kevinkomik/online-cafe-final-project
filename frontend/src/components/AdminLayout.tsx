@@ -13,6 +13,7 @@ import {
   MenuIcon,
   ReceiptIcon,
   ReviewIcon,
+  TagIcon,
 } from './icons'
 import type { IconProps } from './icons'
 import { SITE } from '../lib/site'
@@ -29,6 +30,7 @@ const ADMIN_NAV: AdminNavItem[] = [
   { to: '/admin/categories', label: 'Категории', icon: CategoryIcon },
   { to: '/admin/orders', label: 'Заказы', icon: ReceiptIcon },
   { to: '/admin/reviews', label: 'Отзывы', icon: ReviewIcon },
+  { to: '/admin/promo-codes', label: 'Промокоды', icon: TagIcon },
 ]
 
 const PAGE_TITLES: Record<string, string> = {

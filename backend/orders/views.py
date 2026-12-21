@@ -1,14 +1,21 @@
 from django.db.models import Prefetch
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.permissions import IsOwnerOrAdmin
 
 from .models import Order, OrderItem
-from .serializers import OrderCreateSerializer, OrderSerializer
+from .promo import NOT_FOUND_REASON, find_promo, money
+from .serializers import (
+    OrderCreateSerializer,
+    OrderSerializer,
+    PromoCheckResultSerializer,
+    PromoCheckSerializer,
+)
 
 
 def order_qs():
@@ -62,6 +69,52 @@ class OrderDetailView(generics.RetrieveAPIView):
         obj = super().get_object()
         self.check_object_permissions(self.request, obj)
         return obj
+
+
+@extend_schema(
+    summary="Проверить промокод",
+    request=PromoCheckSerializer,
+    responses={200: PromoCheckResultSerializer, 400: OpenApiTypes.OBJECT},
+    description=(
+        "Проверяет код промокода и считает скидку от переданной суммы товаров. "
+        "Отказ возвращается кодом 200 с `valid: false` и понятной причиной "
+        "в поле `reason` (не найден, отключён, срок не начался, просрочен, "
+        "лимит исчерпан, сумма меньше минимальной). Доступно и гостям."
+    ),
+)
+class PromoCheckView(APIView):
+    """Публичная проверка промокода для корзины."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = PromoCheckSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        code = serializer.validated_data["code"]
+        amount = serializer.validated_data["amount"]
+
+        promo = find_promo(code)
+        if promo is None:
+            return Response(
+                PromoCheckResultSerializer({"valid": False, "reason": NOT_FOUND_REASON}).data
+            )
+
+        reason = promo.invalid_reason(amount=amount)
+        if reason:
+            return Response(PromoCheckResultSerializer({"valid": False, "reason": reason}).data)
+
+        discount = promo.discount_for(amount)
+        return Response(
+            PromoCheckResultSerializer(
+                {
+                    "valid": True,
+                    "code": promo.code,
+                    "discount_percent": promo.discount_percent,
+                    "discount": discount,
+                    "total_after": money(amount - discount),
+                }
+            ).data
+        )
 
 
 @extend_schema(

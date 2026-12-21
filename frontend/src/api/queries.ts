@@ -1,11 +1,18 @@
-import { queryOptions } from '@tanstack/react-query'
-import { adminApi, authApi, menuApi, ordersApi } from './client'
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
+import {
+  adminApi,
+  authApi,
+  favoritesApi,
+  menuApi,
+  notificationsApi,
+  ordersApi,
+} from './client'
 import type {
   AdminOrderFilters,
   AdminReviewFilters,
   StatsFilters,
 } from './client'
-import type { DishFilters } from './types'
+import type { DishFilters, Page, Review } from './types'
 
 /**
  * Ключи запросов и queryOptions (Ф4).
@@ -42,6 +49,30 @@ export const adminKeys = {
   dishes: () => [...adminKeys.all, 'dishes'] as const,
   orders: (filters: AdminOrderFilters) => [...adminKeys.all, 'orders', filters] as const,
   reviews: (filters: AdminReviewFilters) => [...adminKeys.all, 'reviews', filters] as const,
+}
+
+/**
+ * Избранное (М3).
+ *
+ * `.all` — общий префикс: по нему инвалидируется сразу весь модуль избранного
+ * (после мутации достаточно invalidateQueries({ queryKey: favoriteKeys.all })).
+ */
+export const favoriteKeys = {
+  all: ['favorites'] as const,
+  list: () => [...favoriteKeys.all, 'list'] as const,
+}
+
+/**
+ * Уведомления (М3).
+ *
+ * Список и счётчик лежат под общим префиксом `['notifications']`: «прочитать
+ * всё» и «прочитать одно» инвалидируют его целиком, поэтому счётчик в шапке
+ * обновляется сам, без ручной синхронизации двух записей кэша.
+ */
+export const notificationKeys = {
+  all: ['notifications'] as const,
+  list: () => [...notificationKeys.all, 'list'] as const,
+  unreadCount: () => [...notificationKeys.all, 'unread-count'] as const,
 }
 
 export const authQueries = {
@@ -81,6 +112,27 @@ export const menuQueries = {
       queryKey: menuKeys.dishReviews(id),
       queryFn: () => menuApi.dishReviews(id),
     }),
+
+  /**
+   * Постраничный список отзывов блюда (модуль М1, «Показать ещё»).
+   *
+   * Ключ отдельный от `dishReviews`: тот отдаёт весь список сразу и нужен
+   * для средней оценки, а здесь важна последовательность страниц. Общий
+   * ключ заставил бы оба запроса затирать данные друг друга.
+   */
+  dishReviewsInfinite: (id: number) =>
+    infiniteQueryOptions({
+      queryKey: [...menuKeys.dishReviews(id), 'infinite'],
+      queryFn: ({ pageParam }) => menuApi.dishReviewsPage(id, pageParam),
+      initialPageParam: 1,
+      getNextPageParam: (lastPage: Page<Review>, allPages: Page<Review>[]) => {
+        // `Page` не хранит адрес следующей страницы, поэтому «есть ли ещё»
+        // считаем по числам: сколько всего отзывов сказал сервер и сколько
+        // уже загружено. Так же работает и случай, когда пагинация выключена.
+        const loaded = allPages.reduce((sum, page) => sum + page.items.length, 0)
+        return lastPage.paginated && loaded < lastPage.count ? allPages.length + 1 : undefined
+      },
+    }),
 }
 
 export const orderQueries = {
@@ -93,6 +145,43 @@ export const orderQueries = {
     queryOptions({
       queryKey: orderKeys.detail(id),
       queryFn: () => ordersApi.detail(id),
+    }),
+}
+
+/**
+ * Избранное (М3).
+ *
+ * Отдельного «признака избранного» у Dish в API нет, поэтому единственный
+ * источник правды — этот список: карточка и страница блюда считают отметку как
+ * наличие своего id в данных запроса. Оптимистичное обновление (см.
+ * favoriteMutations.toggle) правит ровно эту запись кэша, поэтому отметка
+ * меняется сразу и на всех экранах.
+ */
+export const favoriteQueries = {
+  list: () =>
+    queryOptions({
+      queryKey: favoriteKeys.list(),
+      queryFn: () => favoritesApi.list(),
+    }),
+}
+
+/**
+ * Уведомления (М3).
+ *
+ * У счётчика непрочитанных свой ключ и свой (дешёвый) адрес: шапка опрашивает
+ * его каждые 30 секунд, и подмешивать сюда список уведомлений нельзя — тогда
+ * каждый тик тянул бы всю ленту.
+ */
+export const notificationQueries = {
+  list: () =>
+    queryOptions({
+      queryKey: notificationKeys.list(),
+      queryFn: () => notificationsApi.list(),
+    }),
+  unreadCount: () =>
+    queryOptions({
+      queryKey: notificationKeys.unreadCount(),
+      queryFn: () => notificationsApi.unreadCount(),
     }),
 }
 

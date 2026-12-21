@@ -260,3 +260,17 @@ export const DownloadIcon = (props: IconProps) => (
     <path d="M5 19h14" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
   </svg>
 )
+
+/** Ярлык со скидкой — для промокодов в меню персонала. */
+export const TagIcon = (props: IconProps) => (
+  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" {...props}>
+    <path
+      d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0l-7.2-7.2A2 2 0 0 1 2.8 12V4.8A2 2 0 0 1 4.8 2.8H12a2 2 0 0 1 1.4.6l7.2 7.2a2 2 0 0 1 0 2.8Z"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <circle cx="7.6" cy="7.6" r="1.3" fill="currentColor" />
+  </svg>
+)

@@ -1,15 +1,17 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useForm } from 'react-hook-form'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from '../lib/zod'
 import { extractErrorMessage, extractFieldErrors } from '../api/client'
-import { orderMutations } from '../api/mutations'
+import { orderMutations, withPageCallbacks } from '../api/mutations'
+import { promoApi } from '../api/promo'
 import type { Order, OrderCreateRequest } from '../api/types'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { useToast } from '../context/ToastContext'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import DishImage from '../components/DishImage'
 import EmptyState from '../components/EmptyState'
 import PageHeader from '../components/PageHeader'
@@ -34,40 +36,82 @@ const DELIVERY_OPTIONS = [
   },
 ] as const
 
-/** Схема формы оформления заказа (Ф5). */
-const checkoutSchema = z
-  .object({
-    phone: z
-      .string()
-      .trim()
-      .min(1, 'Укажите телефон — по нему курьер или мы свяжемся с вами')
-      .refine((value) => value.replace(/\D/g, '').length >= 10, 'Проверьте номер телефона'),
-    address: z.string().optional(),
-  })
-  .refine((values) => (values.address ?? '').trim().length >= 5, {
-    path: ['address'],
-    message: 'Адрес слишком короткий',
-  })
+/**
+ * Схема формы оформления заказа (Ф5).
+ *
+ * Собирается функцией, а не одной константой: для самовывоза адрес не нужен,
+ * а для доставки обязателен. Раньше здесь был `checkoutSchema.omit({address})`,
+ * и это роняло страницу — Zod запрещает `.omit()` на схеме, к которой уже
+ * применён `.refine()` (такая схема перестаёт быть объектной).
+ *
+ * Поэтому проверка адреса вынесена в `superRefine`, который сам смотрит
+ * на выбранный способ получения. Возвращается всегда схема одного вида,
+ * так что и типы, и резолвер остаются согласованными.
+ */
+function makeCheckoutSchema(isDelivery: boolean) {
+  return z
+    .object({
+      phone: z
+        .string()
+        .trim()
+        .min(1, 'Укажите телефон — по нему курьер или мы свяжемся с вами')
+        .refine((value) => value.replace(/\D/g, '').length >= 10, 'Проверьте номер телефона'),
+      address: z.string().optional(),
+    })
+    .superRefine((values, ctx) => {
+      if (!isDelivery) return
+      if ((values.address ?? '').trim().length < 5) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['address'],
+          message: 'Адрес слишком короткий',
+        })
+      }
+    })
+}
 
-type CheckoutFormValues = z.input<typeof checkoutSchema>
+type CheckoutFormValues = z.input<ReturnType<typeof makeCheckoutSchema>>
 
 /** Поля бэкенда, которые показываем прямо под соответствующим полем формы. */
 const API_FIELDS = ['phone', 'address'] as const
 
 export default function CheckoutPage() {
   const { user } = useAuth()
-  const { items, count, subtotal, deliveryType, setDeliveryType, deliveryPrice, total, clearCart } = useCart()
+  const { items, count, subtotal, deliveryType, setDeliveryType, deliveryPrice, total, promoCode, clearCart } =
+    useCart()
   const { success } = useToast()
   const navigate = useNavigate()
+
+  // Заголовок вкладки (Ф12) — до ранних return (успех заказа, пустая корзина).
+  useDocumentTitle('Оформление заказа')
 
   const [formError, setFormError] = useState('')
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null)
 
   const isDelivery = deliveryType === 'delivery'
-  const totalLabel = formatPrice(total)
 
-  // Если выбран самовывоз, поле адреса не участвует в проверке схемы.
-  const schema = isDelivery ? checkoutSchema : checkoutSchema.omit({ address: true })
+  /**
+   * Скидка по промокоду (модуль М2).
+   *
+   * Ключ запроса совпадает с ключом на странице корзины, поэтому повторного
+   * запроса не будет — сюда приходит уже посчитанный результат. Сумму скидки
+   * присылает сервер; на оформление уходит только код, иначе её можно
+   * подделать в обход кассы.
+   */
+  const promoQuery = useQuery({
+    queryKey: ['promo', 'check', promoCode, subtotal],
+    queryFn: () => promoApi.check(promoCode, subtotal),
+    enabled: promoCode.length > 0 && subtotal > 0,
+    retry: false,
+    staleTime: 30_000,
+  })
+  const promo = promoQuery.data
+  const discount = promo?.valid ? Number(promo.discount) : 0
+  const totalLabel = formatPrice(Math.max(0, total - discount))
+
+  // Схема пересобирается при смене способа получения: для самовывоза
+  // адрес не проверяется, для доставки — обязателен.
+  const schema = useMemo(() => makeCheckoutSchema(isDelivery), [isDelivery])
 
   const { register, handleSubmit, setError, formState } = useForm<CheckoutFormValues>({
     resolver: zodResolver(schema),
@@ -75,29 +119,30 @@ export default function CheckoutPage() {
     mode: 'onSubmit',
   })
 
-  const createOrder = useMutation({
-    ...orderMutations.create(),
-    onSuccess: (order) => {
-      clearCart()
-      success('Заказ успешно оформлен')
-      setCreatedOrder(order)
-      window.scrollTo(0, 0)
-    },
-    onError: (error: Error) => {
-      const fieldErrors = extractFieldErrors(error)
-      let mapped = false
-      const apiFields = isDelivery ? API_FIELDS : (['phone'] as const)
-      apiFields.forEach((field) => {
-        const message = fieldErrors[field]
-        if (!message) return
-        mapped = true
-        setError(field, { type: 'server', message })
-      })
-      if (!mapped) {
-        setFormError(extractErrorMessage(error, 'Не удалось оформить заказ. Попробуйте ещё раз.'))
-      }
-    },
-  })
+  const createOrder = useMutation(
+    withPageCallbacks(orderMutations.create(), {
+      onSuccess: (order) => {
+        clearCart()
+        success('Заказ успешно оформлен')
+        setCreatedOrder(order)
+        window.scrollTo(0, 0)
+      },
+      onError: (error: Error) => {
+        const fieldErrors = extractFieldErrors(error)
+        let mapped = false
+        const apiFields = isDelivery ? API_FIELDS : (['phone'] as const)
+        apiFields.forEach((field) => {
+          const message = fieldErrors[field]
+          if (!message) return
+          mapped = true
+          setError(field, { type: 'server', message })
+        })
+        if (!mapped) {
+          setFormError(extractErrorMessage(error, 'Не удалось оформить заказ. Попробуйте ещё раз.'))
+        }
+      },
+    }),
+  )
 
   const onSubmit = handleSubmit((values) => {
     setFormError('')
@@ -108,6 +153,8 @@ export default function CheckoutPage() {
     }
     const address = (values.address ?? '').trim()
     if (isDelivery && address) payload.address = address
+    // Уходит только код: сумму скидки считает сервер, иначе её можно подделать.
+    if (promoCode) payload.promo_code = promoCode
     createOrder.mutate(payload)
   })
 
@@ -368,6 +415,12 @@ export default function CheckoutPage() {
                   {isDelivery ? formatPrice(deliveryPrice || 199) : 'бесплатно'}
                 </dd>
               </div>
+              {discount > 0 && (
+                <div className="flex items-center justify-between">
+                  <dt className="text-muted">Скидка {promoCode}</dt>
+                  <dd className="font-medium text-success">−{formatPrice(discount)}</dd>
+                </div>
+              )}
               <div className="flex items-center justify-between border-t border-line pt-3">
                 <dt className="font-semibold text-ink">Итого</dt>
                 <dd className="font-serif text-2xl font-semibold text-ink">{totalLabel}</dd>

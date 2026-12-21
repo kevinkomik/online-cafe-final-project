@@ -4,10 +4,11 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from '../../lib/zod'
 import { extractErrorMessage, extractFieldErrors } from '../../api/client'
-import { adminMutations } from '../../api/mutations'
+import { adminMutations, withPageCallbacks } from '../../api/mutations'
 import { adminQueries } from '../../api/queries'
 import type { Category } from '../../api/types'
 import { useToast } from '../../context/ToastContext'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import Modal from '../../components/Modal'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import EmptyState from '../../components/EmptyState'
@@ -43,39 +44,41 @@ function CategoryModal({ open, onClose, category }: CategoryModalProps) {
     reset({ name: category?.name ?? '', is_active: category?.is_active !== false })
   }, [open, category, reset])
 
-  const saveMutation = useMutation({
-    ...adminMutations.createCategory(),
-    onSuccess: () => {
-      success('Категория создана')
-      onClose()
-    },
-    onError: (error: Error) => {
-      const fieldErrors = extractFieldErrors(error)
-      setError('name', {
-        type: 'server',
-        message:
-          fieldErrors.name ??
-          extractErrorMessage(error, 'Не удалось сохранить категорию'),
-      })
-    },
-  })
+  const saveMutation = useMutation(
+    withPageCallbacks(adminMutations.createCategory(), {
+      onSuccess: () => {
+        success('Категория создана')
+        onClose()
+      },
+      onError: (error: Error) => {
+        const fieldErrors = extractFieldErrors(error)
+        setError('name', {
+          type: 'server',
+          message:
+            fieldErrors.name ??
+            extractErrorMessage(error, 'Не удалось сохранить категорию'),
+        })
+      },
+    }),
+  )
 
-  const updateMutation = useMutation({
-    ...adminMutations.updateCategory(),
-    onSuccess: () => {
-      success('Категория обновлена')
-      onClose()
-    },
-    onError: (error: Error) => {
-      const fieldErrors = extractFieldErrors(error)
-      setError('name', {
-        type: 'server',
-        message:
-          fieldErrors.name ??
-          extractErrorMessage(error, 'Не удалось сохранить категорию'),
-      })
-    },
-  })
+  const updateMutation = useMutation(
+    withPageCallbacks(adminMutations.updateCategory(), {
+      onSuccess: () => {
+        success('Категория обновлена')
+        onClose()
+      },
+      onError: (error: Error) => {
+        const fieldErrors = extractFieldErrors(error)
+        setError('name', {
+          type: 'server',
+          message:
+            fieldErrors.name ??
+            extractErrorMessage(error, 'Не удалось сохранить категорию'),
+        })
+      },
+    }),
+  )
 
   const saving = saveMutation.isPending || updateMutation.isPending
 
@@ -137,6 +140,9 @@ function CategoryModal({ open, onClose, category }: CategoryModalProps) {
 
 export default function AdminCategoriesPage() {
   const { success, error: toastError } = useToast()
+
+  useDocumentTitle('Категории')
+
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Category | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null)
@@ -148,31 +154,33 @@ export default function AdminCategoriesPage() {
     ? extractErrorMessage(categoriesQuery.error, 'Не удалось загрузить категории.')
     : ''
 
-  const toggleMutation = useMutation({
-    ...adminMutations.updateCategory(),
-    onSuccess: (updated) => {
-      success(updated.is_active !== false ? 'Категория активирована' : 'Категория скрыта')
-    },
-    onError: (err: Error) => {
-      toastError(extractErrorMessage(err, 'Не удалось изменить категорию'))
-    },
-  })
+  const toggleMutation = useMutation(
+    withPageCallbacks(adminMutations.updateCategory(), {
+      onSuccess: (updated) => {
+        success(updated.is_active !== false ? 'Категория активирована' : 'Категория скрыта')
+      },
+      onError: (err: Error) => {
+        toastError(extractErrorMessage(err, 'Не удалось изменить категорию'))
+      },
+    }),
+  )
 
-  const deleteMutation = useMutation({
-    ...adminMutations.deleteCategory(),
-    onSuccess: () => {
-      success('Категория удалена')
-      setDeleteTarget(null)
-    },
-    onError: (err: Error) => {
-      toastError(
-        extractErrorMessage(
-          err,
-          'Не удалось удалить категорию. Возможно, в ней ещё есть блюда — сначала перенесите их.',
-        ),
-      )
-    },
-  })
+  const deleteMutation = useMutation(
+    withPageCallbacks(adminMutations.deleteCategory(), {
+      onSuccess: () => {
+        success('Категория удалена')
+        setDeleteTarget(null)
+      },
+      onError: (err: Error) => {
+        toastError(
+          extractErrorMessage(
+            err,
+            'Не удалось удалить категорию. Возможно, в ней ещё есть блюда — сначала перенесите их.',
+          ),
+        )
+      },
+    }),
+  )
 
   const togglingId =
     toggleMutation.isPending && toggleMutation.variables ? toggleMutation.variables.id : null

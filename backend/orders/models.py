@@ -44,6 +44,21 @@ class Order(models.Model):
     )
     address = models.CharField("Адрес доставки", max_length=255, blank=True)
     phone = models.CharField("Телефон", max_length=20)
+    # Промокод хранится ссылкой, а не строкой: в админке нужно видеть, сколько
+    # раз и какими заказами он применён. SET_NULL — чтобы удаление промокода
+    # не уносило с собой историю заказов.
+    promo_code = models.ForeignKey(
+        "PromoCode",
+        verbose_name="Промокод",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="orders",
+    )
+    # Скидка зафиксирована в самом заказе (снимок), а не пересчитывается по
+    # промокоду: если процент потом изменят, старый заказ обязан остаться таким,
+    # каким его оплатил клиент.
+    discount = models.DecimalField("Скидка", max_digits=10, decimal_places=2, default=0)
     total_price = models.DecimalField("Итого", max_digits=10, decimal_places=2, default=0)
     delivery_price = models.DecimalField(
         "Стоимость доставки", max_digits=10, decimal_places=2, default=0
@@ -62,7 +77,17 @@ class Order(models.Model):
 
     @property
     def items_price(self) -> Decimal:
-        return (self.total_price or Decimal("0")) - (self.delivery_price or Decimal("0"))
+        """Стоимость товаров без доставки и до скидки.
+
+        `total_price` — это «к оплате» (товары + доставка − скидка), поэтому
+        скидку возвращаем обратно: в выгрузке и статистике «сумма товаров» —
+        это сумма позиций, а не то, что клиент заплатил со скидкой.
+        """
+        return (
+            (self.total_price or Decimal("0"))
+            - (self.delivery_price or Decimal("0"))
+            + (self.discount or Decimal("0"))
+        )
 
     @property
     def can_cancel(self) -> bool:
@@ -99,8 +124,10 @@ class PromoCode(models.Model):
     """Промокод на скидку.
 
     Скидка задаётся процентом и ограничена сроком действия и числом применений.
-    Проверка вынесена в метод `is_valid` — чтобы и API, и админка, и сервис
-    оформления заказа пользовались одним правилом, а не тремя похожими.
+    Проверка вынесена в метод `invalid_reason` — чтобы и API, и админка, и сервис
+    оформления заказа пользовались одним правилом, а не тремя похожими. Метод
+    возвращает причину отказа словами: её показывают покупателю, поэтому она
+    должна быть понятной, а не технической.
     """
 
     code = models.CharField("Код", max_length=32, unique=True)
@@ -111,6 +138,13 @@ class PromoCode(models.Model):
     valid_until = models.DateTimeField("Действует до")
     max_uses = models.PositiveIntegerField(
         "Лимит применений", null=True, blank=True, help_text="Пусто — без ограничения"
+    )
+    min_amount = models.DecimalField(
+        "Минимальная сумма",
+        max_digits=10,
+        decimal_places=2,
+        default=0,
+        help_text="Ниже этой суммы товаров промокод не действует",
     )
     used_count = models.PositiveIntegerField("Применён раз", default=0)
     is_active = models.BooleanField("Включён", default=True)
@@ -129,6 +163,10 @@ class PromoCode(models.Model):
                 condition=models.Q(valid_until__gt=models.F("valid_from")),
                 name="promo_valid_until_after_from",
             ),
+            models.CheckConstraint(
+                condition=models.Q(min_amount__gte=0),
+                name="promo_min_amount_not_negative",
+            ),
         ]
 
     def __str__(self):
@@ -140,17 +178,33 @@ class PromoCode(models.Model):
             return None
         return max(self.max_uses - self.used_count, 0)
 
-    def is_valid(self, moment=None) -> bool:
-        """Проверяет срок, активность и лимит применений."""
+    def invalid_reason(self, amount: Decimal | None = None, moment=None) -> str | None:
+        """Почему промокод нельзя применить, или None, если можно.
+
+        `amount` — сумма товаров в корзине. Если она не передана (например, в
+        админском списке), проверка минимальной суммы пропускается: без корзины
+        сравнивать не с чем.
+        """
         from django.utils import timezone
 
         moment = moment or timezone.now()
         if not self.is_active:
-            return False
-        if not (self.valid_from <= moment <= self.valid_until):
-            return False
-        # Лимит не задан — значит, ограничения по числу применений нет
-        return self.max_uses is None or self.used_count < self.max_uses
+            return "Промокод отключён"
+        if moment < self.valid_from:
+            # Локальное время: покупатель видит дату в часовом поясе кафе, а не UTC
+            starts_at = timezone.localtime(self.valid_from)
+            return f"Промокод начнёт действовать {starts_at:%d.%m.%Y в %H:%M}"
+        if moment > self.valid_until:
+            return "Промокод просрочен"
+        if self.max_uses is not None and self.used_count >= self.max_uses:
+            return "Лимит применений промокода исчерпан"
+        if amount is not None and Decimal(amount) < (self.min_amount or Decimal("0")):
+            return f"Промокод действует от {self.min_amount:.0f} ₽ — сумма корзины меньше"
+        return None
+
+    def is_valid(self, moment=None) -> bool:
+        """Проверяет срок, активность и лимит применений (без проверки суммы)."""
+        return self.invalid_reason(moment=moment) is None
 
     def discount_for(self, amount: Decimal) -> Decimal:
         """Считает скидку в рублях, округляя до копеек."""

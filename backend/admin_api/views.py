@@ -10,11 +10,11 @@ from accounts.permissions import IsAdminRole
 from analytics.stats import parse_date
 from menu.models import Category, Dish
 from menu.serializers import DishSerializer, DishWriteSerializer
-from orders.models import Order
+from orders.models import Order, PromoCode
 from orders.serializers import OrderSerializer
 from reviews.models import Review
 
-from .serializers import AdminCategorySerializer, AdminReviewSerializer
+from .serializers import AdminCategorySerializer, AdminPromoCodeSerializer, AdminReviewSerializer
 
 # Параметры фильтрации заказов: одни и те же у списка и у выгрузки (Р4).
 ORDER_FILTER_PARAMETERS = [
@@ -128,6 +128,54 @@ class AdminCategoryViewSet(viewsets.ModelViewSet):
             return Response(
                 {
                     "detail": "Нельзя удалить категорию, в которой есть блюда. Сначала перенесите или удалите их."
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return super().destroy(request, *args, **kwargs)
+
+
+@extend_schema_view(
+    list=extend_schema(
+        summary="Промокоды",
+        description=(
+            "Все промокоды с числом применений. Список без пагинации: "
+            "менеджеру нужен весь набор сразу, чтобы видеть остатки лимитов."
+        ),
+    ),
+    create=extend_schema(
+        summary="Создать промокод",
+        description="Код хранится в верхнем регистре; скидка — от 1 до 90 процентов.",
+    ),
+    partial_update=extend_schema(
+        summary="Изменить промокод",
+        description="Правка любых полей, включая деактивацию (`is_active: false`).",
+    ),
+    destroy=extend_schema(
+        summary="Удалить промокод",
+        description=(
+            "Удаление доступно только для промокода без применений. "
+            "Использованный промокод отключают, а не удаляют — история заказов "
+            "хранит на него ссылку."
+        ),
+    ),
+)
+class AdminPromoCodeViewSet(viewsets.ModelViewSet):
+    serializer_class = AdminPromoCodeSerializer
+    permission_classes = [IsAdminRole]
+    pagination_class = None
+
+    def get_queryset(self):
+        return PromoCode.objects.all().order_by("-created_at")
+
+    def destroy(self, request, *args, **kwargs):
+        promo = self.get_object()
+        if promo.used_count > 0:
+            return Response(
+                {
+                    "detail": (
+                        "Промокод уже применялся в заказах — удалять его нельзя. "
+                        "Отключите его (is_active = false), чтобы он перестал действовать."
+                    )
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )

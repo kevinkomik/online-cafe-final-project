@@ -31,6 +31,38 @@ export type OrderCreateRequest = Schemas['OrderCreateRequest']
 export type Stats = Schemas['Stats']
 
 /**
+ * Модуль М3.
+ *
+ * `Notification` назван `NotificationItem`, чтобы не затенять глобальный
+ * DOM-тип Notification (он есть в lib.dom и легко перепутывается в коде
+ * страницы). Остальные имена совпадают со схемами бэкенда.
+ */
+export type NotificationItem = Schemas['Notification']
+export type UnreadCount = Schemas['UnreadCount']
+export type MarkAllRead = Schemas['MarkAllRead']
+
+/**
+ * Блюдо в списке избранного.
+ *
+ * Сервер отдаёт в /favorites/ обычный Dish, но карточке каталога (и списку
+ * избранного, который её переиспользует) достаточно «карточных» полей. Тип
+ * намеренно шире: он же служит формой для оптимистичной вставки в кэш, когда
+ * полного Dish под рукой нет — например, на карточке меню. Урезанная копия
+ * Dish при этом не выдаётся за полный Dish.
+ */
+export interface FavoriteDish {
+  id: number
+  name: string
+  description?: string | null
+  price?: number | string | null
+  image?: string | null
+  category_name?: string | null
+  is_available?: boolean | null
+  rating?: number | string | null
+  reviews_count?: number | null
+}
+
+/**
  * DRF может отдавать и «плоский» список, и пагинацию {count, results}.
  * Тип описывает оба варианта — сужение делает asList/asPage в client.ts.
  */
@@ -70,4 +102,6 @@ export interface DishFilters {
   max_price?: number
   ordering?: string
   page?: number
+  /** Размер страницы. Ограничен на сервере значением max_page_size. */
+  page_size?: number
 }

@@ -7,8 +7,11 @@ import type {
   CategoryWrite,
   Dish,
   DishFilters,
+  FavoriteDish,
   ListLike,
   LoginRequest,
+  MarkAllRead,
+  NotificationItem,
   Order,
   OrderCreateRequest,
   Page,
@@ -16,6 +19,7 @@ import type {
   Review,
   ReviewCreateRequest,
   Stats,
+  UnreadCount,
   User,
   UserPatch,
 } from './types'
@@ -31,8 +35,33 @@ import type {
 /** Начало API-URL. Делаем его абсолютным: openapi-fetch строит Request сам,
  *  а Node-овский fetch (в тестах под jsdom) не принимает относительные URL.
  *  В браузере это тот же origin, поэтому запросы по-прежнему same-origin. */
+/**
+ * Адрес API.
+ *
+ * По умолчанию — `/api` на своём же хосте: так работает и в разработке
+ * (Vite проксирует запросы на бэкенд), и на стенде, где это делает nginx.
+ * Переменная VITE_API_URL нужна, когда фронтенд открыт не с того хоста,
+ * что бэкенд — например, при отдельном домене для API.
+ * См. frontend/.env.example.
+ */
 const API_ORIGIN = typeof window === 'undefined' ? 'http://localhost' : window.location.origin
-export const API_BASE_URL = `${API_ORIGIN}/api`
+
+const CONFIGURED_API_URL = import.meta.env.VITE_API_URL?.trim()
+
+export const API_BASE_URL = CONFIGURED_API_URL
+  ? // Убираем хвостовой слэш: иначе получится //auth/login/
+    CONFIGURED_API_URL.replace(/\/+$/, '')
+  : `${API_ORIGIN}/api`
+
+/**
+ * Максимальный размер страницы каталога.
+ *
+ * Совпадает с max_page_size на сервере (backend/config/pagination.py).
+ * Нужен там, где требуются ВСЕ блюда сразу — например, для блока «Блюдо дня»,
+ * который выбирает лучшее по рейтингу из всего меню, а не из первых
+ * двенадцати позиций.
+ */
+const MAX_PAGE_SIZE = 60
 
 const AUTH_ENDPOINTS = ['/auth/login/', '/auth/register/', '/auth/refresh/']
 
@@ -249,14 +278,35 @@ export const authApi = {
 
 export const menuApi = {
   categories: async (): Promise<Category[]> => asList(await unwrap(apiClient.GET('/categories/'))),
+  // Каталог на сервере постраничный (Б5), поэтому здесь явно просим максимум
+  // страницы: этот вызов нужен блоку «Блюдо дня», которому требуются все блюда,
+  // а не только первая страница.
   dishes: async (filters: DishFilters = {}): Promise<Dish[]> =>
-    asList(await unwrap(apiClient.GET('/dishes/', { params: { query: filters } }))),
+    asList(
+      await unwrap(
+        apiClient.GET('/dishes/', { params: { query: { ...filters, page_size: MAX_PAGE_SIZE } } }),
+      ),
+    ),
   dishesPage: async (filters: DishFilters = {}): Promise<Page<Dish>> =>
     asPage(await unwrap(apiClient.GET('/dishes/', { params: { query: filters } }))),
   dish: async (id: number): Promise<Dish> =>
     unwrap(apiClient.GET('/dishes/{id}/', { params: { path: { id } } })),
   dishReviews: async (id: number): Promise<Review[]> =>
     asList(await unwrap(apiClient.GET('/dishes/{id}/reviews/', { params: { path: { id } } }))),
+
+  /**
+   * Одна страница отзывов блюда (модуль М1).
+   *
+   * Отдельно от `dishReviews`: тому нужен весь список целиком для средней
+   * оценки, а «Показать ещё» подгружает порции. `asList` прячет разбиение
+   * на страницы, и следующую порцию взять было бы неоткуда.
+   */
+  dishReviewsPage: async (id: number, page: number): Promise<Page<Review>> =>
+    asPage(
+      await unwrap(
+        apiClient.GET('/dishes/{id}/reviews/', { params: { path: { id }, query: { page } } }),
+      ),
+    ),
 }
 
 export const ordersApi = {
@@ -272,6 +322,42 @@ export const ordersApi = {
 export const reviewsApi = {
   create: async (payload: ReviewCreateRequest): Promise<Review> =>
     unwrap(apiClient.POST('/reviews/', { body: payload })),
+}
+
+/**
+ * Избранное (М3).
+ *
+ * Список приходит теми же объектами Dish, что и каталог, поэтому отдельной
+ * «избранной» модели на клиенте нет: признак «в избранном» — это наличие блюда
+ * в списке (см. favoriteQueries.list в queries.ts). В API у Dish нет поля
+ * is_favorite, а держать две правды об одном факте нельзя — они разъедутся.
+ */
+export const favoritesApi = {
+  list: async (): Promise<FavoriteDish[]> => asList(await unwrap(apiClient.GET('/favorites/'))),
+  /** Добавить. Повторный вызов не создаёт дубль: сервер отвечает 200 вместо 201. */
+  add: async (dishId: number): Promise<Dish> =>
+    unwrap(apiClient.POST('/favorites/', { body: { dish: dishId } })),
+  /** Убрать. Чужое и несуществующее одинаково дают 404. */
+  remove: async (dishId: number): Promise<void> => {
+    await unwrap(apiClient.DELETE('/favorites/{dish_id}/', { params: { path: { dish_id: dishId } } }))
+  },
+}
+
+/**
+ * Уведомления (М3).
+ *
+ * Счётчик непрочитанных вынесен в отдельный адрес намеренно: шапка опрашивает
+ * его каждые 30 секунд, и тянуть ради числа весь список уведомлений нельзя.
+ * Поэтому у счётчика свой запрос и своя запись в кэше.
+ */
+export const notificationsApi = {
+  list: async (): Promise<NotificationItem[]> =>
+    asList(await unwrap(apiClient.GET('/notifications/'))),
+  unreadCount: async (): Promise<UnreadCount> =>
+    unwrap(apiClient.GET('/notifications/unread-count/')),
+  readAll: async (): Promise<MarkAllRead> => unwrap(apiClient.POST('/notifications/read-all/')),
+  read: async (id: number): Promise<NotificationItem> =>
+    unwrap(apiClient.POST('/notifications/{id}/read/', { params: { path: { id } } })),
 }
 
 export interface AdminOrderFilters {
@@ -328,6 +414,21 @@ export const adminApi = {
       apiClient.PATCH('/admin/reviews/{id}/approve/', {
         params: { path: { id } },
         body: { is_approved: isApproved },
+      }),
+    ),
+
+  /**
+   * Отклонить отзыв (модуль М1) или вернуть его в очередь.
+   *
+   * Отдельный адрес, а не флаг в approve: отклонение — другая операция.
+   * Одобренный отзыв нельзя «отклонить» тем же переключателем, его сначала
+   * надо снять с публикации.
+   */
+  rejectReview: async (id: number, isRejected = true): Promise<Review> =>
+    unwrap(
+      apiClient.PATCH('/admin/reviews/{id}/reject/', {
+        params: { path: { id } },
+        body: { is_rejected: isRejected },
       }),
     ),
 }

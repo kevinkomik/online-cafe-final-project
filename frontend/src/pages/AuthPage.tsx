@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from '../lib/zod'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { extractErrorMessage, extractFieldErrors } from '../api/client'
 import type { LoginRequest, RegisterRequest } from '../api/types'
 import { BrandMark } from '../components/Layout'
@@ -158,6 +159,10 @@ export default function AuthPage({ mode = 'login' }: AuthPageProps) {
   const { login, register: registerUser, user, booting } = useAuth()
   const { success } = useToast()
   const navigate = useNavigate()
+
+  // Заголовок вкладки (Ф12) зависит от режима страницы: вход или регистрация.
+  useDocumentTitle(isLogin ? 'Вход' : 'Регистрация')
+
   const [searchParams] = useSearchParams()
   const nextParam = searchParams.get('next')
 
@@ -219,8 +224,21 @@ export default function AuthPage({ mode = 'login' }: AuthPageProps) {
         setError(field, { type: 'server', message })
       })
       if (!mapped) {
+        const message = extractErrorMessage(
+          error,
+          isLogin ? 'Неверный email или пароль' : 'Не удалось создать аккаунт',
+        )
+        // DRF на неверные данные отвечает английской фразой про «no active
+        // account». Показывать её посетителю кафе нельзя — подменяем на
+        // понятную. Проверяем именно текст, потому что статус 401 бывает
+        // и у других случаев (например, истёк токен).
+        const isDriverDefault = /no active account|given credentials/i.test(message)
         setFormError(
-          extractErrorMessage(error, isLogin ? 'Неверный email или пароль' : 'Не удалось создать аккаунт'),
+          isDriverDefault
+            ? isLogin
+              ? 'Неверный email или пароль'
+              : 'Не удалось создать аккаунт'
+            : message,
         )
       }
     } finally {

@@ -1,10 +1,17 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import DishImage from './DishImage'
 import type { DishImageSource } from './DishImage'
 import Stars from './Stars'
-import { CartIcon, PlusIcon } from './icons'
+import { CartIcon, PlusIcon, StarIcon } from './icons'
 import { formatPrice } from '../lib/format'
+import { extractErrorMessage } from '../api/client'
+import { favoriteQueries } from '../api/queries'
+import { favoriteMutations, withPageCallbacks } from '../api/mutations'
+import { useAuth } from '../context/AuthContext'
+import { useToast } from '../context/ToastContext'
+import type { FavoriteDish } from '../api/types'
 
 /** Данные блюда, которые нужны карточке каталога. */
 export interface DishCardDish extends DishImageSource {
@@ -22,9 +29,69 @@ export interface DishCardProps {
   index?: number
 }
 
+/**
+ * Собирает запись блюда для списка избранного из данных карточки.
+ *
+ * Нужна для оптимистичной вставки в кэш: полного Dish на карточке каталога нет,
+ * а притворяться им нельзя — тип FavoriteDish описывает ровно то, что карточка
+ * действительно знает о блюде. null означает «у блюда нет корректного id» — без
+ * него ни добавить, ни убрать не получится, и кнопка не показывается.
+ */
+function toFavoriteDish(dish: DishCardDish): FavoriteDish | null {
+  const id = Number(dish.id)
+  if (!Number.isInteger(id) || id <= 0 || !dish.name) return null
+  return {
+    id,
+    name: dish.name,
+    description: dish.description ?? null,
+    price: dish.price ?? null,
+    image: dish.image ?? null,
+    category_name: dish.category_name ?? null,
+    is_available: dish.is_available ?? null,
+    rating: dish.rating ?? null,
+    reviews_count: dish.reviews_count ?? null,
+  }
+}
+
 export default function DishCard({ dish, onAdd, index = 0 }: DishCardProps) {
   const available = dish?.is_available !== false
   const rating = Number(dish?.rating) || 0
+
+  const { isAuthenticated } = useAuth()
+  const { success, error: toastError } = useToast()
+
+  // Отметка «в избранном» выводится из списка избранного, а не из отдельного
+  // поля: в API у блюда такого поля нет, и вторая правда об одном факте рано
+  // или поздно разъехалась бы с первой.
+  const favoritesQuery = useQuery({
+    ...favoriteQueries.list(),
+    // Гостю избранное недоступно — сервер отвечает 403, поэтому и не спрашиваем.
+    enabled: isAuthenticated,
+  })
+
+  const favoriteDish = toFavoriteDish(dish)
+  const isFavorite =
+    favoriteDish !== null && (favoritesQuery.data ?? []).some((item) => item.id === favoriteDish.id)
+
+  // Мутация — только через withPageCallbacks: иначе перекрытый onSuccess
+  // «съел» бы инвалидацию кэша (см. комментарий в api/mutations.ts).
+  const toggleFavorite = useMutation(
+    withPageCallbacks(favoriteMutations.toggle(), {
+      onSuccess: (_data, variables) => {
+        success(variables.next ? 'Добавлено в избранное' : 'Убрано из избранного')
+      },
+      onError: (err: Error) => {
+        toastError(extractErrorMessage(err, 'Не удалось обновить избранное'))
+      },
+    }),
+  )
+
+  const handleToggleFavorite = () => {
+    if (!favoriteDish) return
+    // Оптимистичное обновление и откат живут в самой мутации: кэш меняется
+    // синхронно, ещё до ответа сервера.
+    toggleFavorite.mutate({ dish: favoriteDish, next: !isFavorite })
+  }
 
   return (
     <article
@@ -58,6 +125,29 @@ export default function DishCard({ dish, onAdd, index = 0 }: DishCardProps) {
           <Link to={`/dish/${dish.id}`} className="font-serif text-lg font-semibold leading-snug text-ink transition-colors hover:text-accent">
             {dish.name}
           </Link>
+          {/*
+            Кнопка «В избранное». Гостю не показывается: избранное привязано к
+            аккаунту, и вместо кнопки-обманки на странице блюда стоит ссылка на
+            вход. aria-pressed сообщает состояние скринридеру, а нажатие с
+            клавиатуры работает штатно — это обычная <button type="button">.
+          */}
+          {isAuthenticated && favoriteDish && (
+            <button
+              type="button"
+              onClick={handleToggleFavorite}
+              aria-pressed={isFavorite}
+              aria-label={
+                isFavorite
+                  ? `Убрать «${dish.name}» из избранного`
+                  : `Добавить «${dish.name}» в избранное`
+              }
+              className={`-mr-1 -mt-1 shrink-0 rounded-lg p-1.5 transition-colors hover:bg-cream ${
+                isFavorite ? 'text-accent' : 'text-muted hover:text-accent'
+              }`}
+            >
+              <StarIcon className="h-4 w-4" filled={isFavorite} />
+            </button>
+          )}
         </div>
 
         <p className="mb-3 line-clamp-2 min-h-[2.5rem] text-sm leading-relaxed text-muted">
