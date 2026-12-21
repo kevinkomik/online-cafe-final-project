@@ -1,16 +1,17 @@
 import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { firstAvailableDishName } from './helpers'
 
 /**
  * Сценарий 1: гость открывает меню, кладёт блюдо в корзину и видит его в корзине.
- * Сайт уже запущен (baseURL в playwright.config.js) — тест его не поднимает.
+ * Сайт уже запущен (baseURL в playwright.config.ts) — тест его не поднимает.
  */
 test.describe('Меню и корзина', () => {
-  test('гость добавляет блюдо в корзину и видит его в корзине', async ({ page }) => {
+  test('гость добавляет блюдо в корзину и видит его в корзине', async ({ page }: { page: Page }) => {
     await page.goto('/')
 
     // Меню загружается с бэкенда: дожидаемся первой карточки с кнопкой «В корзину».
-    const dishName = await firstAvailableDishName(page)
+    const dishName: string = await firstAvailableDishName(page)
 
     await page.getByRole('button', { name: `Добавить «${dishName}» в корзину` }).first().click()
 
@@ -28,10 +29,10 @@ test.describe('Меню и корзина', () => {
     await expect(page.getByRole('heading', { name: 'Итого' })).toBeVisible()
   })
 
-  test('корзина переживает перезагрузку страницы', async ({ page }) => {
+  test('корзина переживает перезагрузку страницы', async ({ page }: { page: Page }) => {
     await page.goto('/')
 
-    const dishName = await firstAvailableDishName(page)
+    const dishName: string = await firstAvailableDishName(page)
     await page.getByRole('button', { name: `Добавить «${dishName}» в корзину` }).first().click()
 
     await page.goto('/cart')

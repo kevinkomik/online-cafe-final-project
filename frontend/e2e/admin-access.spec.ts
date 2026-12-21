@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { login } from './helpers'
 
 /**
@@ -10,7 +11,7 @@ import { login } from './helpers'
  * главной странице.
  */
 test.describe('Доступ в админку', () => {
-  test('покупателя не пускает в админский раздел', async ({ page }) => {
+  test('покупателя не пускает в админский раздел', async ({ page }: { page: Page }) => {
     await login(page)
 
     await page.goto('/admin/stats')
@@ -26,7 +27,7 @@ test.describe('Доступ в админку', () => {
     await expect(page.getByRole('heading', { name: /Кофе, еда/ })).toBeVisible()
   })
 
-  test('гостя при заходе в админку отправляет на вход', async ({ page }) => {
+  test('гостя при заходе в админку отправляет на вход', async ({ page }: { page: Page }) => {
     await page.goto('/admin/stats')
 
     await expect(page).toHaveURL(/\/login/)
