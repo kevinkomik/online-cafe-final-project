@@ -15,7 +15,7 @@ class ReviewSerializer(serializers.ModelSerializer):
             "is_approved", "created_at",
         )
 
-    def get_user_name(self, obj):
+    def get_user_name(self, obj) -> str:
         name = obj.user.full_name or obj.user.email
         parts = name.split()
         if len(parts) >= 2:

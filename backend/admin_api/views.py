@@ -1,5 +1,7 @@
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -64,6 +66,11 @@ class AdminDishViewSet(viewsets.ModelViewSet):
         return super().destroy(request, *args, **kwargs)
 
 
+@extend_schema(
+    summary="Заказы для менеджера",
+    responses={200: OpenApiTypes.OBJECT, 403: OpenApiTypes.OBJECT},
+    description="Список заказов с фильтром по статусу и поиском по номеру и покупателю.",
+)
 class AdminOrderListView(APIView):
     permission_classes = [IsAdminRole]
 
@@ -87,6 +94,12 @@ class AdminOrderListView(APIView):
         return Response(OrderSerializer(qs, many=True, context={"request": request}).data)
 
 
+@extend_schema(
+    summary="Сменить статус заказа",
+    request=OpenApiTypes.OBJECT,
+    responses={200: OrderSerializer, 400: OpenApiTypes.OBJECT, 403: OpenApiTypes.OBJECT},
+    description="Переводит заказ в новый статус. Разрешены только допустимые переходы.",
+)
 class AdminOrderStatusView(APIView):
     permission_classes = [IsAdminRole]
 
@@ -116,6 +129,11 @@ class AdminOrderStatusView(APIView):
         return Response(OrderSerializer(order, context={"request": request}).data)
 
 
+@extend_schema(
+    summary="Отзывы на модерации",
+    responses={200: OpenApiTypes.OBJECT, 403: OpenApiTypes.OBJECT},
+    description="Список отзывов с фильтром по состоянию модерации.",
+)
 class AdminReviewListView(APIView):
     permission_classes = [IsAdminRole]
 
@@ -132,6 +150,12 @@ class AdminReviewListView(APIView):
         return Response(AdminReviewSerializer(qs, many=True).data)
 
 
+@extend_schema(
+    summary="Одобрить или отклонить отзыв",
+    request=OpenApiTypes.OBJECT,
+    responses={200: AdminReviewSerializer, 403: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT},
+    description="Меняет состояние модерации. В рейтинг блюда идут только одобренные отзывы.",
+)
 class AdminReviewApproveView(APIView):
     permission_classes = [IsAdminRole]
 

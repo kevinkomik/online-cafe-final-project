@@ -18,7 +18,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
         model = OrderItem
         fields = ("id", "dish", "dish_name", "dish_image", "quantity", "price_at_order", "sum")
 
-    def get_dish_image(self, obj):
+    def get_dish_image(self, obj) -> str | None:
         if not obj.dish.image:
             return None
         # Относительный URL — не зависит от хоста, с которого открыт сайт
@@ -44,7 +44,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "user_email", "user_name",
         )
 
-    def get_allowed_next_statuses(self, obj):
+    def get_allowed_next_statuses(self, obj) -> list[str]:
         return obj.allowed_next_statuses()
 
 

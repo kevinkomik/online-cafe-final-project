@@ -1,4 +1,5 @@
 from django.db.models import Prefetch
+from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -16,11 +17,22 @@ def order_qs():
     )
 
 
+def schema_fake_view(view) -> bool:
+    """True, когда вьюху вызывает генератор схемы, а не настоящий запрос.
+
+    В этом режиме `request.user` — анонимный, и обращение к нему падает.
+    Проверка позволяет отдать пустой queryset вместо исключения.
+    """
+    return bool(getattr(view, "swagger_fake_view", False))
+
+
 class OrderListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated]
     pagination_class = None
 
     def get_queryset(self):
+        if schema_fake_view(self):
+            return Order.objects.none()
         return order_qs().filter(user=self.request.user)
 
     def get_serializer_class(self):
@@ -52,6 +64,11 @@ class OrderDetailView(generics.RetrieveAPIView):
         return obj
 
 
+@extend_schema(
+    request=None,
+    responses={200: OrderSerializer, 400: None, 403: None, 404: None},
+    description="Отменяет заказ покупателя. Доступно только для статуса «Новый».",
+)
 class OrderCancelView(APIView):
     permission_classes = [IsAuthenticated]
 

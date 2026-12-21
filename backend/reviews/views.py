@@ -25,6 +25,10 @@ class DishReviewListView(generics.ListAPIView):
     pagination_class = None
 
     def get_queryset(self):
+        # Генератор схемы вызывает вьюху без параметров адреса, поэтому
+        # self.kwargs["pk"] там отсутствует — отдаём пустой queryset.
+        if getattr(self, "swagger_fake_view", False):
+            return Review.objects.none()
         return Review.objects.filter(
             dish_id=self.kwargs["pk"], is_approved=True
         ).select_related("user", "dish", "order")

@@ -32,7 +32,7 @@ class DishSerializer(serializers.ModelSerializer):
             "reviews_count",
         )
 
-    def get_image(self, obj):
+    def get_image(self, obj) -> str | None:
         if not obj.image:
             return None
         # Относительный URL: работает при любом хосте/порте, с которого открыт сайт
