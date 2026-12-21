@@ -1,4 +1,4 @@
-import { queryOptions } from '@tanstack/react-query'
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import {
   adminApi,
   authApi,
@@ -12,7 +12,7 @@ import type {
   AdminReviewFilters,
   StatsFilters,
 } from './client'
-import type { DishFilters } from './types'
+import type { DishFilters, Page, Review } from './types'
 
 /**
  * Ключи запросов и queryOptions (Ф4).
@@ -111,6 +111,27 @@ export const menuQueries = {
     queryOptions({
       queryKey: menuKeys.dishReviews(id),
       queryFn: () => menuApi.dishReviews(id),
+    }),
+
+  /**
+   * Постраничный список отзывов блюда (модуль М1, «Показать ещё»).
+   *
+   * Ключ отдельный от `dishReviews`: тот отдаёт весь список сразу и нужен
+   * для средней оценки, а здесь важна последовательность страниц. Общий
+   * ключ заставил бы оба запроса затирать данные друг друга.
+   */
+  dishReviewsInfinite: (id: number) =>
+    infiniteQueryOptions({
+      queryKey: [...menuKeys.dishReviews(id), 'infinite'],
+      queryFn: ({ pageParam }) => menuApi.dishReviewsPage(id, pageParam),
+      initialPageParam: 1,
+      getNextPageParam: (lastPage: Page<Review>, allPages: Page<Review>[]) => {
+        // `Page` не хранит адрес следующей страницы, поэтому «есть ли ещё»
+        // считаем по числам: сколько всего отзывов сказал сервер и сколько
+        // уже загружено. Так же работает и случай, когда пагинация выключена.
+        const loaded = allPages.reduce((sum, page) => sum + page.items.length, 0)
+        return lastPage.paginated && loaded < lastPage.count ? allPages.length + 1 : undefined
+      },
     }),
 }
 

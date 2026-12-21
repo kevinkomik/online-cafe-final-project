@@ -74,6 +74,12 @@ export interface ReviewApprovalVariables {
   isApproved: boolean
 }
 
+/** Что переключает кнопка «Отклонить» (модуль М1). */
+export interface ReviewRejectVariables {
+  id: number
+  isRejected: boolean
+}
+
 /** Что переключает кнопка «В избранное»: блюдо и целевое состояние. */
 export interface FavoriteToggleVariables {
   dish: FavoriteDish
@@ -255,6 +261,39 @@ export const adminMutations = {
         queryClient.setQueriesData<Review[]>({ queryKey: reviewsKey }, (current) =>
           current?.map((review) =>
             review.id === id ? { ...review, is_approved: isApproved } : review,
+          ),
+        )
+        return { snapshots }
+      },
+      onError: (_error, _variables, context) => {
+        context?.snapshots.forEach(([key, data]) => queryClient.setQueryData(key, data))
+      },
+      onSettled: () => invalidateKeys([...adminKeys.all, 'reviews'], menuKeys.all),
+    }),
+
+  /**
+   * Отклонить отзыв (модуль М1).
+   *
+   * Так же, как одобрение: сначала правим кэш, потом сверяемся с сервером.
+   * Требование «отзыв исчезает из списка сразу» выполняется именно так —
+   * без ожидания ответа, но с откатом, если сервер отказал.
+   */
+  rejectReview: () =>
+    mutationOptions({
+      mutationKey: [...adminKeys.all, 'reviews', 'reject'],
+      mutationFn: ({ id, isRejected }: ReviewRejectVariables) =>
+        adminApi.rejectReview(id, isRejected),
+      onMutate: async ({ id, isRejected }: ReviewRejectVariables) => {
+        const reviewsKey: QueryKey = [...adminKeys.all, 'reviews']
+        await queryClient.cancelQueries({ queryKey: reviewsKey })
+        const snapshots = queryClient.getQueriesData<Review[]>({ queryKey: reviewsKey })
+        queryClient.setQueriesData<Review[]>({ queryKey: reviewsKey }, (current) =>
+          current?.map((review) =>
+            review.id === id
+              ? // Отклонённый отзыв снимается с публикации: держать is_approved
+                // включённым значило бы оставить его на сайте.
+                { ...review, is_rejected: isRejected, is_approved: isRejected ? false : review.is_approved }
+              : review,
           ),
         )
         return { snapshots }

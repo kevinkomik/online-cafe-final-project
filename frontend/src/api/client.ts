@@ -293,6 +293,20 @@ export const menuApi = {
     unwrap(apiClient.GET('/dishes/{id}/', { params: { path: { id } } })),
   dishReviews: async (id: number): Promise<Review[]> =>
     asList(await unwrap(apiClient.GET('/dishes/{id}/reviews/', { params: { path: { id } } }))),
+
+  /**
+   * Одна страница отзывов блюда (модуль М1).
+   *
+   * Отдельно от `dishReviews`: тому нужен весь список целиком для средней
+   * оценки, а «Показать ещё» подгружает порции. `asList` прячет разбиение
+   * на страницы, и следующую порцию взять было бы неоткуда.
+   */
+  dishReviewsPage: async (id: number, page: number): Promise<Page<Review>> =>
+    asPage(
+      await unwrap(
+        apiClient.GET('/dishes/{id}/reviews/', { params: { path: { id }, query: { page } } }),
+      ),
+    ),
 }
 
 export const ordersApi = {
@@ -400,6 +414,21 @@ export const adminApi = {
       apiClient.PATCH('/admin/reviews/{id}/approve/', {
         params: { path: { id } },
         body: { is_approved: isApproved },
+      }),
+    ),
+
+  /**
+   * Отклонить отзыв (модуль М1) или вернуть его в очередь.
+   *
+   * Отдельный адрес, а не флаг в approve: отклонение — другая операция.
+   * Одобренный отзыв нельзя «отклонить» тем же переключателем, его сначала
+   * надо снять с публикации.
+   */
+  rejectReview: async (id: number, isRejected = true): Promise<Review> =>
+    unwrap(
+      apiClient.PATCH('/admin/reviews/{id}/reject/', {
+        params: { path: { id } },
+        body: { is_rejected: isRejected },
       }),
     ),
 }

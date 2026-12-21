@@ -1,3 +1,5 @@
+import { useRef } from 'react'
+import type { KeyboardEvent } from 'react'
 import { StarIcon } from './icons'
 
 export interface StarsProps {
@@ -43,21 +45,82 @@ export interface StarsInputProps {
   size?: number
 }
 
-/** Interactive star picker for review form. */
+/** Сколько звёзд в оценке. */
+const MAX_RATING = 5
+
+/**
+ * Выбор оценки звёздами (модуль М1).
+ *
+ * Работает с клавиатуры по образцу радиогруппы:
+ * - в группе только одна звезда доступна через Tab (roving tabIndex),
+ *   остальные — через стрелки. Иначе до кнопки «Отправить» пришлось бы
+ *   нажимать Tab шесть раз;
+ * - стрелки влево/вправо меняют оценку на единицу, Home/End — на первую
+ *   и последнюю;
+ * - выбранная звезда получает фокус, чтобы было видно, что изменилось.
+ *
+ * Фокус управляется вручную, а не через autoFocus: React не переставляет
+ * фокус при изменении tabIndex, и без явного вызова он остался бы на
+ * прежней звезде.
+ */
 export function StarsInput({ value = 0, onChange, size = 26 }: StarsInputProps) {
+  const buttonsRef = useRef<(HTMLButtonElement | null)[]>([])
+
+  /** Текущая позиция в группе: выбранная звезда или первая. */
+  const activeIndex = value >= 1 && value <= MAX_RATING ? value - 1 : 0
+
+  const select = (next: number) => {
+    const clamped = Math.min(MAX_RATING, Math.max(1, next))
+    onChange(clamped)
+    // Фокус переносим после применения оценки — на ту звезду, что выбрана.
+    buttonsRef.current[clamped - 1]?.focus()
+  }
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    switch (event.key) {
+      case 'ArrowRight':
+      case 'ArrowUp':
+        event.preventDefault()
+        select(index + 2)
+        break
+      case 'ArrowLeft':
+      case 'ArrowDown':
+        event.preventDefault()
+        select(index)
+        break
+      case 'Home':
+        event.preventDefault()
+        select(1)
+        break
+      case 'End':
+        event.preventDefault()
+        select(MAX_RATING)
+        break
+      default:
+        break
+    }
+  }
+
   return (
     <div className="flex items-center gap-1" role="radiogroup" aria-label="Оценка блюда">
-      {Array.from({ length: 5 }).map((_, index) => {
+      {Array.from({ length: MAX_RATING }).map((_, index) => {
         const ratingValue = index + 1
+        const checked = value === ratingValue
         return (
           <button
             key={ratingValue}
+            ref={(element) => {
+              buttonsRef.current[index] = element
+            }}
             type="button"
             role="radio"
-            aria-checked={value === ratingValue}
-            aria-label={`${ratingValue} из 5`}
-            onClick={() => onChange(ratingValue)}
-            className="rounded-md p-0.5 transition-transform hover:scale-110"
+            aria-checked={checked}
+            aria-label={`${ratingValue} из ${MAX_RATING}`}
+            // Только одна звезда в порядке обхода Tab — выбранная, иначе первая.
+            tabIndex={index === activeIndex ? 0 : -1}
+            onClick={() => select(ratingValue)}
+            onKeyDown={(event) => handleKeyDown(event, index)}
+            className="rounded-md p-0.5 transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
           >
             <StarIcon
               filled={ratingValue <= value}

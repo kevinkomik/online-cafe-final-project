@@ -13,7 +13,7 @@ import ErrorState from '../../components/ErrorState'
 import Stars from '../../components/Stars'
 import { Skeleton } from '../../components/Skeleton'
 import { formatDateTime } from '../../lib/format'
-import { CheckIcon, ReviewIcon, StarIcon } from '../../components/icons'
+import { CheckIcon, CloseIcon, ReviewIcon, StarIcon } from '../../components/icons'
 
 interface ReviewTab {
   id: string
@@ -72,6 +72,18 @@ export default function AdminReviewsPage() {
     [reviewsQuery.data],
   )
 
+  /**
+   * Очередь «На модерации» (модуль М1).
+   *
+   * Сервер с `approved=false` отдаёт и отклонённые отзывы, поэтому фильтр
+   * нужен на клиенте. Без него отклонённый отзыв остался бы в очереди —
+   * и «исчезнуть сразу» после нажатия не получилось бы.
+   */
+  const visibleReviews = useMemo(
+    () => (tab.id === 'pending' ? reviews.filter((review) => !review.is_rejected) : reviews),
+    [reviews, tab.id],
+  )
+
   const error = reviewsQuery.isError
     ? extractErrorMessage(reviewsQuery.error, 'Не удалось загрузить отзывы.')
     : ''
@@ -90,11 +102,29 @@ export default function AdminReviewsPage() {
   const workingId =
     approveMutation.isPending && approveMutation.variables ? approveMutation.variables.id : null
 
+  const rejectMutation = useMutation(
+    withPageCallbacks(adminMutations.rejectReview(), {
+      onSuccess: (_updated: Review, variables) => {
+        success(variables.isRejected ? 'Отзыв отклонён' : 'Отзыв возвращён в очередь')
+      },
+      onError: (err: Error) => {
+        toastError(extractErrorMessage(err, 'Не удалось отклонить отзыв'))
+      },
+    }),
+  )
+
+  const rejectingId =
+    rejectMutation.isPending && rejectMutation.variables ? rejectMutation.variables.id : null
+
   const handleToggle = (review: Review) => {
     approveMutation.mutate({ id: review.id, isApproved: !review.is_approved })
   }
 
-  const pendingCount = tab.id === 'pending' ? reviews.length : null
+  const handleReject = (review: Review) => {
+    rejectMutation.mutate({ id: review.id, isRejected: !review.is_rejected })
+  }
+
+  const pendingCount = tab.id === 'pending' ? visibleReviews.length : null
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -140,7 +170,7 @@ export default function AdminReviewsPage() {
         </div>
       ) : error ? (
         <ErrorState description={error} onRetry={() => void reviewsQuery.refetch()} />
-      ) : reviews.length === 0 ? (
+      ) : visibleReviews.length === 0 ? (
         <EmptyState
           icon={<ReviewIcon className="h-7 w-7" />}
           title={
@@ -158,7 +188,7 @@ export default function AdminReviewsPage() {
         />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {reviews.map((review) => (
+          {visibleReviews.map((review) => (
             <article
               key={review.id}
               className={`card-soft animate-fade-up flex flex-col p-5 ${
@@ -177,10 +207,18 @@ export default function AdminReviewsPage() {
                 </div>
                 <span
                   className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                    review.is_approved ? 'bg-success/10 text-success' : 'bg-gold/20 text-[#8a6120]'
+                    review.is_rejected
+                      ? 'bg-danger/10 text-danger'
+                      : review.is_approved
+                        ? 'bg-success/10 text-success'
+                        : 'bg-gold/20 text-[#8a6120]'
                   }`}
                 >
-                  {review.is_approved ? 'Опубликован' : 'На модерации'}
+                  {review.is_rejected
+                    ? 'Отклонён'
+                    : review.is_approved
+                      ? 'Опубликован'
+                      : 'На модерации'}
                 </span>
               </div>
 
@@ -219,6 +257,30 @@ export default function AdminReviewsPage() {
                       {workingId === review.id ? 'Публикуем…' : 'Одобрить'}
                     </button>
                   )}
+
+                  {/*
+                    «Отклонить» (модуль М1). Отклонённый отзыв уходит из
+                    очереди сразу: кэш правится оптимистично, а список
+                    дополнительно фильтруется по is_rejected.
+                  */}
+                  <button
+                    type="button"
+                    onClick={() => handleReject(review)}
+                    disabled={rejectingId === review.id}
+                    className="btn-secondary !px-3 !py-1.5 text-xs"
+                    aria-label={
+                      review.is_rejected
+                        ? `Вернуть отзыв ${review.id} в очередь`
+                        : `Отклонить отзыв ${review.id}`
+                    }
+                  >
+                    <CloseIcon className="h-3.5 w-3.5" />
+                    {rejectingId === review.id
+                      ? 'Отклоняем…'
+                      : review.is_rejected
+                        ? 'Вернуть'
+                        : 'Отклонить'}
+                  </button>
                 </div>
               </div>
             </article>
