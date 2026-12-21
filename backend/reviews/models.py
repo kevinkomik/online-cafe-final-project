@@ -21,6 +21,12 @@ class Review(models.Model):
     rating = models.PositiveSmallIntegerField("Оценка", choices=[(i, str(i)) for i in range(1, 6)])
     text = models.TextField("Текст", max_length=1000)
     is_approved = models.BooleanField("Одобрен", default=False, db_index=True)
+    # Отклонённый модератором отзыв нельзя просто оставить с is_approved=False:
+    # тогда он ничем не отличался бы от нового и навсегда висел бы в очереди
+    # «На модерации» (требование М1: после «Отклонить» отзыв исчезает из
+    # списка). Отдельный флаг хранит решение модератора и убирает отзыв из
+    # очереди, не удаляя текст гостя из базы.
+    is_rejected = models.BooleanField("Отклонён", default=False, db_index=True)
     created_at = models.DateTimeField("Создан", auto_now_add=True)
 
     class Meta:

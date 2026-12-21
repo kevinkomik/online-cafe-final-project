@@ -305,6 +305,22 @@ export interface paths {
     patch: operations['admin_reviews_approve_partial_update']
     trace?: never
   }
+  '/admin/reviews/{id}/reject/': {
+    parameters: {
+      query?: never
+      header?: never
+      path: { id: number }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch: operations['admin_reviews_reject_partial_update']
+    trace?: never
+  }
 }
 
 export type webhooks = Record<string, never>
@@ -362,6 +378,13 @@ export interface components {
       is_available: boolean
       rating: number
       reviews_count: number
+      /** Может ли текущий пользователь оставить отзыв (М1). Для гостя — false. */
+      can_review: boolean
+      /**
+       * Почему формы отзыва нет: guest | no_completed_order | already_reviewed.
+       * null — отзыв оставить можно.
+       */
+      review_block_reason: string | null
     }
     DishWrite: {
       name: string
@@ -378,14 +401,21 @@ export interface components {
       user_name: string
       created_at: string
       is_approved: boolean
+      /** Отклонён модератором (М1): такой отзыв не возвращается в очередь. */
+      is_rejected: boolean
       dish: number
       dish_name: string
+      order_id: number
     }
     ReviewCreateRequest: {
-      order_id: number
+      /** Можно не передавать: сервер сам найдёт подходящий выполненный заказ. */
+      order_id?: number
       dish_id: number
       rating: number
       text?: string
+    }
+    ReviewModerationRequest: {
+      is_rejected: boolean
     }
     ReviewApproveRequest: {
       is_approved: boolean
@@ -452,11 +482,18 @@ export interface components {
       quantity: number
       revenue: number
     }
+    /** Разбивка заказов по статусам (модуль М4). */
+    OrdersByStatus: {
+      status: components['schemas']['OrderStatus']
+      label: string
+      count: number
+    }
     Stats: {
       summary: components['schemas']['StatsSummary']
       orders_by_day: components['schemas']['OrdersByDay'][]
       revenue_by_day: components['schemas']['RevenueByDay'][]
       top_dishes: components['schemas']['TopDish'][]
+      orders_by_status: components['schemas']['OrdersByStatus'][]
     }
     PaginatedCategoryList: {
       count: number
@@ -590,7 +627,15 @@ export interface operations {
     }
   }
   dishes_reviews_list: {
-    parameters: { query?: never; header?: never; path: { id: number }; cookie?: never }
+    parameters: {
+      query?: {
+        page?: number
+        page_size?: number
+      }
+      header?: never
+      path: { id: number }
+      cookie?: never
+    }
     responses: {
       200: {
         content: {
@@ -790,6 +835,16 @@ export interface operations {
     }
     responses: {
       200: { content: { 'application/json': components['schemas']['Review'] } }
+    }
+  }
+  admin_reviews_reject_partial_update: {
+    parameters: { query?: never; header?: never; path: { id: number }; cookie?: never }
+    requestBody: {
+      content: { 'application/json': components['schemas']['ReviewModerationRequest'] }
+    }
+    responses: {
+      200: { content: { 'application/json': components['schemas']['Review'] } }
+      400: { content: { 'application/json': components['schemas']['ErrorResponse'] } }
     }
   }
 }

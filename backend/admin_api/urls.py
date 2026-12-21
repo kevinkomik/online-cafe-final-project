@@ -17,6 +17,7 @@ from .views import (
     AdminDishViewSet,
     AdminOrderListView,
     AdminOrderStatusView,
+    AdminPromoCodeViewSet,
     AdminReviewApproveView,
     AdminReviewListView,
 )
@@ -24,6 +25,7 @@ from .views import (
 router = DefaultRouter()
 router.register("categories", AdminCategoryViewSet, basename="admin-category")
 router.register("dishes", AdminDishViewSet, basename="admin-dish")
+router.register("promo-codes", AdminPromoCodeViewSet, basename="admin-promo-code")
 
 urlpatterns = [
     path("", include(router.urls)),

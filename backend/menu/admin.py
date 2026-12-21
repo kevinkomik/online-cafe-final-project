@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Category, Dish, DishIngredient, Ingredient
+from .models import Category, Dish, DishIngredient, Favorite, Ingredient
 
 
 @admin.register(Category)
@@ -43,3 +43,18 @@ class DishIngredientAdmin(admin.ModelAdmin):
     search_fields = ("dish__name", "ingredient__name")
     list_select_related = ("dish", "ingredient")
     autocomplete_fields = ("dish", "ingredient")
+
+
+@admin.register(Favorite)
+class FavoriteAdmin(admin.ModelAdmin):
+    """Избранное (М3) — только просмотр.
+
+    Записи создаёт и удаляет покупатель со своей страницы, поэтому в админке
+    полезно их видеть (например, чтобы понять, почему ушло уведомление), но
+    добавлять вручную от имени другого человека не нужно.
+    """
+
+    list_display = ("id", "user", "dish", "created_at")
+    search_fields = ("user__email", "dish__name")
+    list_select_related = ("user", "dish")
+    readonly_fields = ("created_at",)

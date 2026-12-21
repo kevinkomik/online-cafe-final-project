@@ -7,6 +7,7 @@ from rest_framework import serializers
 from menu.models import Dish
 
 from .models import Order, OrderItem
+from .promo import NOT_FOUND_REASON, find_promo, money, normalize_code
 
 
 class OrderItemSerializer(serializers.ModelSerializer):
@@ -36,6 +37,13 @@ class OrderSerializer(serializers.ModelSerializer):
     allowed_next_statuses = serializers.SerializerMethodField()
     user_email = serializers.CharField(source="user.email", read_only=True)
     user_name = serializers.CharField(source="user.full_name", read_only=True)
+    # Скидку и промокод назначает только сервер (оформление заказа). Здесь они
+    # read_only намеренно: клиент не должен уметь прислать свою скидку.
+    discount = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    promo_code = serializers.PrimaryKeyRelatedField(read_only=True)
+    # Покупателю показываем сам код, а не идентификатор: в истории заказов
+    # «SALE10» полезнее, чем «промокод №3».
+    promo_code_value = serializers.CharField(source="promo_code.code", read_only=True, default=None)
 
     class Meta:
         model = Order
@@ -49,6 +57,9 @@ class OrderSerializer(serializers.ModelSerializer):
             "phone",
             "total_price",
             "delivery_price",
+            "discount",
+            "promo_code",
+            "promo_code_value",
             "items_price",
             "can_cancel",
             "allowed_next_statuses",
@@ -72,6 +83,15 @@ class OrderCreateSerializer(serializers.Serializer):
     address = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
     phone = serializers.CharField(max_length=20)
     items = OrderItemInputSerializer(many=True)
+    # Клиент присылает только код. Скидку в рублях считает сервер — иначе её
+    # можно было бы подделать, подставив любое число в запрос.
+    promo_code = serializers.CharField(
+        max_length=32,
+        required=False,
+        allow_blank=True,
+        default="",
+        trim_whitespace=True,
+    )
 
     def validate_phone(self, value):
         digits = "".join(ch for ch in value if ch.isdigit())
@@ -114,6 +134,7 @@ class OrderCreateSerializer(serializers.Serializer):
         merged = validated_data.pop("_merged_items")
         dishes = validated_data.pop("_dishes")
         validated_data.pop("items")
+        requested_promo = validated_data.pop("promo_code", "")
 
         # Блокируем строки блюд на время транзакции (Б4).
         #
@@ -155,9 +176,80 @@ class OrderCreateSerializer(serializers.Serializer):
             )
             items_price += dish.price * quantity
 
-        order.total_price = items_price + delivery_price
-        order.save(update_fields=["total_price"])
+        promo, discount = self._apply_promo(requested_promo, items_price)
+
+        # Итог «к оплате»: товары + доставка − скидка. Скидка считается от суммы
+        # товаров, доставку не уменьшает — иначе курьер работал бы бесплатно.
+        order.promo_code = promo
+        order.discount = discount
+        order.total_price = money(items_price + delivery_price - discount)
+        order.save(update_fields=["promo_code", "discount", "total_price"])
         return order
+
+    def _apply_promo(self, requested_code, items_price: Decimal):
+        """Проверяет промокод и списывает одно применение.
+
+        Проверка живёт здесь, а не в `validate()`, по двум причинам:
+        во-первых, `validate()` выполняется до транзакции, а состояние лимита
+        нужно читать уже под блокировкой; во-вторых, цена товаров окончательно
+        известна только здесь — после взятия блокировок на блюда.
+        """
+        promo = find_promo(requested_code, for_update=True)
+        if promo is None:
+            if not normalize_code(requested_code):
+                # Пустой код — это «без промокода», а не ошибка
+                return None, Decimal("0")
+            raise serializers.ValidationError({"promo_code": [NOT_FOUND_REASON]})
+
+        reason = promo.invalid_reason(amount=items_price)
+        if reason:
+            raise serializers.ValidationError({"promo_code": [reason]})
+
+        # Строка промокода заблокирована select_for_update, поэтому инкремент
+        # не потеряется: второй одновременный заказ дождётся этой транзакции и
+        # увидит уже увеличенный used_count (и, если лимит исчерпан, получит отказ).
+        promo.used_count += 1
+        promo.save(update_fields=["used_count"])
+        return promo, promo.discount_for(items_price)
 
     def to_representation(self, instance):
         return OrderSerializer(instance, context=self.context).data
+
+
+class PromoCheckSerializer(serializers.Serializer):
+    """Запрос проверки промокода: код и сумма товаров в корзине."""
+
+    code = serializers.CharField(
+        max_length=32,
+        trim_whitespace=True,
+        error_messages={
+            "required": "Введите промокод.",
+            "blank": "Введите промокод.",
+            "max_length": "Код промокода не длиннее 32 символов.",
+        },
+    )
+    amount = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal("0.00"),
+        error_messages={
+            "required": "Не передана сумма корзины.",
+            "invalid": "Сумма корзины должна быть числом.",
+            "min_value": "Сумма корзины не может быть отрицательной.",
+        },
+    )
+
+
+class PromoCheckResultSerializer(serializers.Serializer):
+    """Ответ проверки промокода — и на успех, и на отказ.
+
+    Отказ приходит с кодом 200 и полем `reason`: для покупателя это не ошибка
+    запроса, а обычный ответ «промокод не подходит, потому что …».
+    """
+
+    valid = serializers.BooleanField()
+    reason = serializers.CharField(required=False)
+    code = serializers.CharField(required=False)
+    discount_percent = serializers.IntegerField(required=False)
+    discount = serializers.DecimalField(max_digits=10, decimal_places=2, required=False)
+    total_after = serializers.DecimalField(max_digits=10, decimal_places=2, required=False)

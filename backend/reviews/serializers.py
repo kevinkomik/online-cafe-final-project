@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from .eligibility import reviewable_order
 from .models import Review
 
 
@@ -19,6 +20,11 @@ class ReviewSerializer(serializers.ModelSerializer):
             "rating",
             "text",
             "is_approved",
+            # Флаг модерации нужен не только админке: очередь на модерацию
+            # строится по паре флагов (см. AdminReviewSerializer, который
+            # наследует это поле), а отзыв с is_rejected=True не должен
+            # возвращаться в очередь «На модерации» после отклонения.
+            "is_rejected",
             "created_at",
         )
 
@@ -31,7 +37,17 @@ class ReviewSerializer(serializers.ModelSerializer):
 
 
 class ReviewCreateSerializer(serializers.Serializer):
-    order_id = serializers.IntegerField()
+    """Создание отзыва о блюде.
+
+    `order_id` необязателен: на странице блюда гость не выбирает заказ, и
+    подходящий (выполненный, с этим блюдом, ещё без отзыва) сервер находит сам
+    по тому же правилу, что и `can_review`. Если заказ передан явно — например,
+    из истории заказов, — проверяем именно его. Так форма не может предложить
+    действие, которое сервер отклонит: и показ формы, и создание отзыва
+    опираются на одну функцию (reviews.eligibility).
+    """
+
+    order_id = serializers.IntegerField(required=False)
     dish_id = serializers.IntegerField()
     rating = serializers.IntegerField(min_value=1, max_value=5)
     text = serializers.CharField(max_length=1000, allow_blank=False)
@@ -40,20 +56,37 @@ class ReviewCreateSerializer(serializers.Serializer):
         from orders.models import Order, OrderItem
 
         user = self.context["request"].user
-        try:
-            order = Order.objects.get(pk=attrs["order_id"], user=user)
-        except Order.DoesNotExist:
-            raise serializers.ValidationError({"order_id": "Заказ не найден."}) from None
+        dish_id = attrs["dish_id"]
 
-        if order.status != Order.Status.COMPLETED:
-            raise serializers.ValidationError(
-                {"order_id": "Отзыв можно оставить только после получения заказа."}
-            )
+        if attrs.get("order_id") is None:
+            order = reviewable_order(user, dish_id)
+            if order is None:
+                # Причина для клиента: заказ не получен либо отзыв об этом
+                # блюде по своему заказу уже оставлен. Подробности не
+                # раскрываем — гостю достаточно знать, что делать дальше.
+                raise serializers.ValidationError(
+                    {
+                        "detail": (
+                            "Отзыв можно оставить по полученному заказу с этим блюдом, "
+                            "и только один раз на заказ."
+                        )
+                    }
+                )
+        else:
+            try:
+                order = Order.objects.get(pk=attrs["order_id"], user=user)
+            except Order.DoesNotExist:
+                raise serializers.ValidationError({"order_id": "Заказ не найден."}) from None
 
-        if not OrderItem.objects.filter(order=order, dish_id=attrs["dish_id"]).exists():
-            raise serializers.ValidationError({"dish_id": "Этого блюда нет в заказе."})
+            if order.status != Order.Status.COMPLETED:
+                raise serializers.ValidationError(
+                    {"order_id": "Отзыв можно оставить только после получения заказа."}
+                )
 
-        if Review.objects.filter(user=user, dish_id=attrs["dish_id"], order=order).exists():
+            if not OrderItem.objects.filter(order=order, dish_id=dish_id).exists():
+                raise serializers.ValidationError({"dish_id": "Этого блюда нет в заказе."})
+
+        if Review.objects.filter(user=user, dish_id=dish_id, order=order).exists():
             raise serializers.ValidationError({"detail": "Вы уже оставили отзыв на это блюдо."})
 
         attrs["order"] = order
@@ -70,3 +103,21 @@ class ReviewCreateSerializer(serializers.Serializer):
 
     def to_representation(self, instance):
         return ReviewSerializer(instance).data
+
+
+class ReviewModerationSerializer(serializers.Serializer):
+    """Тело запроса на отклонение отзыва и возврат его в очередь.
+
+    Поле то же самое и с тем же смыслом, что `is_approved` у одобрения
+    (`PATCH /api/admin/reviews/{id}/approve/`): `True` — отклонить,
+    `False` — вернуть в очередь «На модерации».
+    """
+
+    is_rejected = serializers.BooleanField()
+
+
+__all__ = [
+    "ReviewCreateSerializer",
+    "ReviewModerationSerializer",
+    "ReviewSerializer",
+]

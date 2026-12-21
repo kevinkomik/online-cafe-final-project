@@ -23,7 +23,7 @@ from PIL import Image, ImageDraw, ImageOps
 
 from accounts.models import User
 from menu.models import Category, Dish
-from orders.models import Order, OrderItem
+from orders.models import Order, OrderItem, PromoCode
 from reviews.models import Review
 
 CTX = ssl.create_default_context()
@@ -205,6 +205,19 @@ CLIENTS = [
     ("Ольга Петрова", "olga@example.com", "+7 916 100-10-05"),
 ]
 
+# Демонстрационные промокоды (М2):
+#   код, скидка %, действует с (дней назад), действует до (дней вперёд),
+#   лимит применений, минимальная сумма товаров
+#
+# Один код намеренно просрочен, второй — с минимальной суммой: на них удобно
+# показывать понятные отказы в корзине.
+PROMOCODES = [
+    ("SALE10", 10, 7, 30, None, "0.00"),
+    ("WELCOME15", 15, 1, 14, 50, "1000.00"),
+    ("COFFEE20", 20, 1, 7, 100, "500.00"),
+    ("EXPIRED5", 5, 60, 30, None, "0.00"),
+]
+
 REVIEW_TEXTS = [
     "Очень вкусно, вернусь ещё!",
     "Порция большая, всё свежее.",
@@ -235,8 +248,11 @@ class Command(BaseCommand):
             Review.objects.all().delete()
             OrderItem.objects.all().delete()
             Order.objects.all().delete()
+            PromoCode.objects.all().delete()
             Dish.objects.all().delete()
             Category.objects.all().delete()
+
+        self._promo_codes()
 
         # Пользователь создаётся ради побочного эффекта — переменная не нужна
         self._user(
@@ -292,6 +308,30 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS("Демо-данные готовы."))
 
     # ------------------------------------------------------------------ utils
+    def _promo_codes(self):
+        """Создаёт демонстрационные промокоды.
+
+        `update_or_create` по уникальному коду: повторный запуск seed_demo
+        обновляет сроки и условия, но не плодит дубли. `used_count` в defaults
+        не входит — счётчик применений, накопленный заказами, не сбрасывается.
+        """
+        now = timezone.now()
+        created = 0
+        for code, percent, starts_days_ago, ends_in_days, max_uses, min_amount in PROMOCODES:
+            _, is_new = PromoCode.objects.update_or_create(
+                code=code,
+                defaults={
+                    "discount_percent": percent,
+                    "valid_from": now - timedelta(days=starts_days_ago),
+                    "valid_until": now + timedelta(days=ends_in_days),
+                    "max_uses": max_uses,
+                    "min_amount": Decimal(min_amount),
+                    "is_active": True,
+                },
+            )
+            created += int(is_new)
+        self.stdout.write(f"Промокодов: {len(PROMOCODES)} (новых — {created})")
+
     def _user(self, email, password, full_name, phone, role, is_superuser=False):
         user, created = User.objects.get_or_create(
             email=email,

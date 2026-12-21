@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 
@@ -35,6 +36,53 @@ class Dish(models.Model):
 
     def __str__(self):
         return f"{self.name} — {self.price} ₽"
+
+
+class Favorite(models.Model):
+    """Блюдо, добавленное пользователем в избранное (М3).
+
+    Связь «пользователь ↔ блюдо» вынесена в отдельную модель, а не сделана
+    через `ManyToManyField` на `User` или `Dish`, по двум причинам:
+
+    1. уникальность пары (пользователь, блюдо) нужно гарантировать на уровне
+       базы (`UniqueConstraint`), а не только проверкой во вьюхе: параллельные
+       запросы иначе создадут дубли;
+    2. у факта «добавлено в избранное» есть собственное поле `created_at` —
+       избранное показывается в порядке добавления, и этот порядок нельзя
+       восстановить постфактум.
+
+    Модель живёт в приложении `menu`, а не в `notifications`: избранное — это
+    персональная надстройка именно над каталогом блюд, поэтому внешний ключ на
+    `Dish` и сериализатор блюда оказываются в одном приложении, без встречных
+    импортов между приложениями.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Пользователь",
+        on_delete=models.CASCADE,
+        related_name="favorites",
+    )
+    dish = models.ForeignKey(
+        Dish, verbose_name="Блюдо", on_delete=models.CASCADE, related_name="favorites"
+    )
+    created_at = models.DateTimeField("Добавлено", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Избранное"
+        verbose_name_plural = "Избранное"
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            # Повторное добавление того же блюда не создаёт вторую запись.
+            models.UniqueConstraint(fields=["user", "dish"], name="unique_favorite_per_user_dish")
+        ]
+        indexes = [
+            # Основной запрос — «избранное текущего пользователя в порядке добавления».
+            models.Index(fields=["user", "-created_at"], name="favorite_user_created_idx")
+        ]
+
+    def __str__(self):
+        return f"{self.user} → {self.dish}"
 
 
 class Ingredient(models.Model):

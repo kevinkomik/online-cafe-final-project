@@ -384,7 +384,7 @@ await run('Страница 404', async (n) => {
   await shot(n, '404')
 })
 
-await run('Заголовок вкладки меняется', async (n) => {
+await run('Заголовок вкладки меняется', async () => {
   await go('/cart')
   const cartTitle = await page.title()
   await go('/login')

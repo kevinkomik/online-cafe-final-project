@@ -100,6 +100,29 @@ def collect_stats(start, end):
         for row in top_rows
     ]
 
+    # --- разбивка по статусам (модуль М4) ---
+    #
+    # Считается по ВСЕМ заказам периода, включая отменённые: сводка выше
+    # отменённые исключает (они не выручка), а здесь нужно видеть, сколько
+    # заказов до какого статуса дошло. Поэтому отдельный запрос, а не
+    # производная от `orders`.
+    status_rows = (
+        Order.objects.filter(created_at__date__gte=start, created_at__date__lte=end)
+        .values("status")
+        .annotate(count=Count("id"))
+    )
+    counts_by_status = {row["status"]: row["count"] for row in status_rows}
+    # Порядок — как в жизненном цикле заказа, а не как придётся:
+    # так диаграмма читается слева направо, от новых к завершённым.
+    orders_by_status = [
+        {
+            "status": value,
+            "label": label,
+            "count": counts_by_status.get(value, 0),
+        }
+        for value, label in Order.Status.choices
+    ]
+
     # --- сводка ---
     summary_raw = orders.aggregate(orders_count=Count("id"), revenue=Sum("total_price"))
     orders_count = summary_raw["orders_count"] or 0
@@ -112,6 +135,7 @@ def collect_stats(start, end):
         "orders_by_day": orders_by_day,
         "revenue_by_day": revenue_by_day,
         "top_dishes": top_dishes,
+        "orders_by_status": orders_by_status,
         "summary": {
             "orders_count": orders_count,
             "revenue": money(revenue),

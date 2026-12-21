@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -6,12 +6,13 @@ import type { TooltipProps } from 'recharts'
 import {
   Area,
   AreaChart,
-  Bar,
-  BarChart,
   CartesianGrid,
   Cell,
+  Legend,
   Line,
   LineChart,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -32,6 +33,12 @@ import type { IconProps } from '../../components/icons'
 const ACCENT = '#D2552B'
 const GOLD = '#E9B872'
 
+/** Цвета для диаграммы статусов: от «нового» к «отменённому». */
+const STATUS_COLORS = ['#E9B872', '#D2552B', '#C98A4B', '#7FA37B', '#5B7C99', '#A9604A']
+
+/** По каким столбцам таблицы топ-10 разрешена сортировка. */
+type TopSortKey = 'name' | 'quantity' | 'revenue'
+
 interface Preset {
   id: string
   label: string
@@ -43,7 +50,9 @@ const PRESETS: Preset[] = [
   { id: 'this-month', label: 'Этот месяц' },
 ]
 
-const DEFAULT_PRESET = 'week'
+// По умолчанию — 30 дней: требование модуля М4. Недели мало, чтобы
+// увидеть динамику, а месяц — обычный горизонт для отчёта менеджера.
+const DEFAULT_PRESET = 'month'
 
 interface DateRange {
   from: string
@@ -71,7 +80,7 @@ function presetRange(preset: string): DateRange {
   return { from: isoDate(addDays(today, -6)), to: isoDate(today) }
 }
 
-type ChartKind = 'orders' | 'revenue' | 'dishes'
+type ChartKind = 'orders' | 'revenue' | 'dishes' | 'statuses'
 
 interface ChartPoint {
   date?: string
@@ -79,6 +88,8 @@ interface ChartPoint {
   revenue?: number
   name?: string
   quantity?: number
+  /** Для диаграммы статусов: подпись этапа («Новый», «Готов» и т.д.). */
+  label?: string
 }
 
 interface ChartTooltipProps {
@@ -109,6 +120,17 @@ function ChartTooltip({ active, payload, label, kind }: ChartTooltipProps) {
       <div className="rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm shadow-lg">
         <p className="text-xs font-medium text-muted">{dateLabel}</p>
         <p className="mt-0.5 font-semibold text-ink">{formatPrice(Number(dataPoint.revenue) || 0)}</p>
+      </div>
+    )
+  }
+
+  if (kind === 'statuses') {
+    return (
+      <div className="rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm shadow-lg">
+        <p className="text-xs font-medium text-muted">{dataPoint.label}</p>
+        <p className="mt-0.5 font-semibold text-ink">
+          {Number(dataPoint.count) || 0} заказов
+        </p>
       </div>
     )
   }
@@ -282,10 +304,48 @@ export default function AdminStatsPage() {
     return Array.from(map.values()).sort((a, b) => (a.date < b.date ? -1 : 1))
   }, [data, from, to])
 
+  // Топ-10 товаров (требование М4) с сортировкой по столбцам НА КЛИЕНТЕ.
+  // Данные уже пришли с сервера целиком, поэтому пересортировка не должна
+  // ходить в сеть: это мгновенное действие, и запрос только добавил бы
+  // задержку и мигание таблицы.
+  const [sortKey, setSortKey] = useState<TopSortKey>('quantity')
+  const [sortAsc, setSortAsc] = useState(false)
+
   const topDishes = useMemo<Stats['top_dishes']>(
-    () => (data?.top_dishes ?? []).slice(0, 7),
+    () => (data?.top_dishes ?? []).slice(0, 10),
     [data],
   )
+
+  // Разбивка заказов по статусам (модуль М4). Приходит с сервера уже
+  // в порядке жизненного цикла заказа, поэтому пересортировывать не нужно.
+  const statusRows = useMemo(() => data?.orders_by_status ?? [], [data])
+
+  const sortedTopDishes = useMemo(() => {
+    const rows = [...topDishes]
+    rows.sort((a, b) => {
+      const left = a[sortKey]
+      const right = b[sortKey]
+      // Названия сравниваем по локали, числа — как числа.
+      const cmp =
+        typeof left === 'string' && typeof right === 'string'
+          ? left.localeCompare(right, 'ru')
+          : Number(left) - Number(right)
+      return sortAsc ? cmp : -cmp
+    })
+    return rows
+  }, [topDishes, sortKey, sortAsc])
+
+  /** Повторный клик по тому же столбцу меняет направление. */
+  const toggleSort = (key: TopSortKey) => {
+    if (key === sortKey) {
+      setSortAsc((prev) => !prev)
+      return
+    }
+    setSortKey(key)
+    // Для чисел полезнее сначала большее, для названий — алфавит.
+    setSortAsc(key === 'name')
+  }
+
   const summary = data?.summary
 
   const loading = statsQuery.isPending
@@ -483,37 +543,99 @@ export default function AdminStatsPage() {
 
           <div className="mt-5">
             <ChartCard
-              title="Топ блюд"
-              subtitle="Самые популярные позиции меню"
+              title="Заказы по статусам"
+              subtitle="Сколько заказов дошло до каждого этапа"
+              loading={loading}
+              empty={statusRows.every((row) => row.count === 0)}
+            >
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={statusRows.filter((row) => row.count > 0)}
+                    dataKey="count"
+                    nameKey="label"
+                    innerRadius="45%"
+                    outerRadius="78%"
+                    paddingAngle={2}
+                  >
+                    {statusRows
+                      .filter((row) => row.count > 0)
+                      .map((row, index) => (
+                        <Cell key={row.status} fill={STATUS_COLORS[index % STATUS_COLORS.length]} />
+                      ))}
+                  </Pie>
+                  <Tooltip content={renderTooltip('statuses')} />
+                  <Legend
+                    verticalAlign="bottom"
+                    height={28}
+                    formatter={(value: string) => <span className="text-xs text-muted">{value}</span>}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+            </ChartCard>
+          </div>
+
+          <div className="mt-5">
+            <ChartCard
+              title="Топ-10 блюд"
+              subtitle="Нажмите на заголовок столбца, чтобы отсортировать"
               loading={loading}
               empty={topDishes.length === 0}
             >
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={topDishes} layout="vertical" margin={{ top: 4, right: 16, bottom: 0, left: 4 }}>
-                  <CartesianGrid stroke="#EADFD2" strokeDasharray="4 4" horizontal={false} />
-                  <XAxis
-                    type="number"
-                    allowDecimals={false}
-                    tick={{ fill: '#8A7A6B', fontSize: 11 }}
-                    tickLine={false}
-                    axisLine={{ stroke: '#EADFD2' }}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    width={140}
-                    tick={{ fill: '#241C16', fontSize: 12 }}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <Tooltip content={renderTooltip('dishes')} cursor={{ fill: 'rgba(234,223,210,0.35)' }} />
-                  <Bar dataKey="quantity" name="Продано" radius={[0, 8, 8, 0]} barSize={22}>
-                    {topDishes.map((entry, index) => (
-                      <Cell key={entry.dish_id ?? entry.name} fill={index === 0 ? ACCENT : index === 1 ? '#DD7448' : GOLD} />
+              {/*
+                Таблица, а не диаграмма: по требованию М4 топ-10 нужен
+                с сортировкой по столбцам. Сортировка на клиенте — данные
+                уже загружены, и пересортировка не должна ходить в сеть.
+              */}
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
+                      {(
+                        [
+                          ['name', 'Блюдо', 'left'],
+                          ['quantity', 'Продано', 'right'],
+                          ['revenue', 'Выручка', 'right'],
+                        ] as const
+                      ).map(([key, label, align]) => {
+                        const active = sortKey === key
+                        return (
+                          <th
+                            key={key}
+                            scope="col"
+                            aria-sort={active ? (sortAsc ? 'ascending' : 'descending') : 'none'}
+                            className={`px-2 py-2 font-medium ${align === 'right' ? 'text-right' : ''}`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => toggleSort(key)}
+                              className={`inline-flex items-center gap-1 rounded transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
+                                active ? 'text-ink' : ''
+                              }`}
+                            >
+                              {label}
+                              <span aria-hidden="true" className="text-[10px]">
+                                {active ? (sortAsc ? '▲' : '▼') : '↕'}
+                              </span>
+                            </button>
+                          </th>
+                        )
+                      })}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sortedTopDishes.map((row) => (
+                      <tr key={row.dish_id ?? row.name} className="border-b border-line/60 last:border-0">
+                        <td className="px-2 py-2 text-ink">{row.name}</td>
+                        <td className="px-2 py-2 text-right tabular-nums text-muted">{row.quantity}</td>
+                        <td className="px-2 py-2 text-right tabular-nums text-ink">
+                          {formatPrice(Number(row.revenue))}
+                        </td>
+                      </tr>
                     ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+                  </tbody>
+                </table>
+              </div>
             </ChartCard>
           </div>
 
