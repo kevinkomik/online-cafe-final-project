@@ -9,3 +9,4 @@ python-dotenv==1.0.1
 whitenoise==6.8.2
 coverage==7.16.2
 drf-spectacular==0.30.0
+openpyxl==3.1.5

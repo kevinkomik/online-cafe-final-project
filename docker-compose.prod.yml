@@ -1,8 +1,9 @@
 # «КафеОнлайн» — прод-подобный стенд (gunicorn + nginx, DEBUG=False).
-# Запуск:  docker compose -f docker-compose.prod.yml up -d --build
-# Адрес:   http://localhost          (nginx: SPA + проксирование API на gunicorn)
-# Свои значения: скопируйте .env.docker.prod.example в .env.docker.prod и добавьте
-#   --env-file .env.docker.prod   (файл локальный, в git и в образ не попадает)
+# Запуск:  docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+# Адрес:   https://localhost        (nginx: SPA + проксирование API на gunicorn)
+# Сертификат: самоподписанный, создаётся командой из README и в git не попадает.
+# Свои значения: скопируйте .env.prod.example в .env.prod и передайте
+#   --env-file .env.prod   (файл локальный, в git и в образ не попадает)
 
 name: cafe-platform-prod
 
@@ -13,6 +14,10 @@ x-app: &app
     context: .
     target: prod
   environment:
+    # Версия сборки: её отдаёт /healthz/, по ней же делается откат.
+    # Откат: docker compose -f docker-compose.prod.yml --env-file .env.prod \
+    #          up -d --no-build   с прежним APP_VERSION в .env.prod
+    APP_VERSION: ${APP_VERSION:-1.0.0}
     # settings.py читает отдельные переменные DB_* (не DATABASE_URL!)
     DB_ENGINE: django.db.backends.postgresql
     DB_NAME: ${POSTGRES_DB:-cafe_db}
