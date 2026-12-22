@@ -19,22 +19,25 @@ Write-Host "   КАФЕОНЛАЙН — остановка публичной с
 Write-Host "==============================================================" -ForegroundColor DarkCyan
 Write-Host ""
 
-# 1. Гасим туннель
-$tunnels = Get-Process cloudflared -ErrorAction SilentlyContinue
-if ($tunnels) {
-    $tunnels | Stop-Process -Force
+# Туннель создаёт либо cloudflared, либо ssh (serveo.net) — гасим оба
+$closed = 0
+$cf = Get-Process cloudflared -ErrorAction SilentlyContinue
+if ($cf) { $cf | Stop-Process -Force; $closed += $cf.Count }
+
+$ssh = Get-Process ssh -ErrorAction SilentlyContinue
+if ($ssh) { $ssh | Stop-Process -Force; $closed += $ssh.Count }
+
+if ($closed -gt 0) {
     Write-Host "[1/2] Туннель закрыт — ссылка больше не работает." -ForegroundColor Green
 } else {
     Write-Host "[1/2] Туннель не был запущен." -ForegroundColor DarkYellow
 }
 
-# 2. Убираем файл со ссылкой, чтобы не осталось нерабочей
 if (Test-Path $linkFile) {
     Remove-Item $linkFile -Force -ErrorAction SilentlyContinue
     Write-Host "      Файл со ссылкой удалён." -ForegroundColor Gray
 }
 
-# 3. По желанию — останавливаем сам сайт
 if ($All) {
     Write-Host ""
     Write-Host "[2/2] Останавливаю сайт (данные сохранятся)..." -ForegroundColor Cyan
@@ -49,8 +52,7 @@ if ($All) {
     }
 } else {
     Write-Host "[2/2] Сайт оставлен работать локально." -ForegroundColor Gray
-    Write-Host "      Если нужно остановить и его, запустите этот файл" -ForegroundColor Gray
-    Write-Host "      с ключом -All или закройте Docker Desktop." -ForegroundColor Gray
+    Write-Host "      Чтобы остановить и его, запустите файл с ключом -All" -ForegroundColor Gray
 }
 
 Write-Host ""
