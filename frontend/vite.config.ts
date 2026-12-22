@@ -18,6 +18,12 @@ export default defineConfig({
     host: devHost,
     port: 5173,
     strictPort: true,
+    // Vite отклоняет запросы с незнакомым заголовком Host — это защита от
+    // DNS-перепривязки. Для демонстрации сайт открывают через временный
+    // туннель Cloudflare, и без этого списка он отвечал бы «403 Forbidden».
+    // Домен туннеля каждый раз новый, но суффикс постоянный, поэтому
+    // разрешаем весь домен, а не конкретный адрес.
+    allowedHosts: ['.trycloudflare.com', 'localhost', '127.0.0.1'],
     watch: usePolling ? { usePolling: true, interval: 300 } : undefined,
     proxy: {
       '/api': { target: apiTarget, changeOrigin: true },
